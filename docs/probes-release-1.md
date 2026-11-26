@@ -12,6 +12,9 @@ Run on a toy plugin. R1-1, R1-2 and R1-4 used an empty `CLAUDE_CONFIG_DIR`. Sess
 | output style | A plugin output style is named `<plugin>:<name>`, so settings needs `"outputStyle": "bstack:plain"`. A bare `plain` did not select it. |
 | --plugin-dir | A `--plugin-dir` copy of an installed plugin (same name) wins for that session under both `/<name>` and `/<plugin>:<name>`. |
 | --restricted | `--restricted` ignores user settings, so the installed bstack plugin does not load and `/bstack:<skill>` is an unknown command. Every shadow passes `--plugin-dir`, side A included. A headless run without it still exits `success`, having answered without the skill. |
+| shadow writes | With `--permission-mode dontAsk`, tools listed in `--tools` are available but denied until `--allowedTools` names them. `--allowedTools Edit,Write` lets a `--restricted` session write inside its working directory, while the parent folder and `/tmp` are still refused. |
+| shadow plugin reads | `--restricted` also confines Read to the working directory, so a skill can't read its own `references/`. Pass the plugin copy with `--add-dir` and `chmod -R a-w` it: reads work and writes fail with EACCES. |
+| folder trust | Interactive sessions ask for folder trust per new folder, even under a trusted parent. Trust is stored per path in `~/.claude.json`, which running sessions rewrite, so don't edit it. Run shadows in fixed folders (`~/.bstack/shadow/work-X`, `work-Y`) and accept once. |
 | skill paths | In a plugin SKILL.md, `${CLAUDE_SKILL_DIR}` and `${CLAUDE_PLUGIN_ROOT}` are substituted. Reference files under `references/` are read as plain files, so they use paths relative to themselves. |
 
 Design consequence: the marketplace points at `~/.bstack/live/current`, a symlink to the frozen `~/.bstack/live/<tag>`. Install and rollback swap the symlink. Registration runs once.
