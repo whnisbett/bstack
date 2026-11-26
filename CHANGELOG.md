@@ -38,3 +38,8 @@ One entry per install, appended by install.sh: the live tag, the date, and the c
 ## live-20261126-3fe4611 (2026-11-26)
 - Slop gate: name and except-rule fixes, check-labels
 - CHANGELOG: install live-20261126-0639e8e
+
+## live-20261126-dd3661d (2026-11-26)
+- Merge remote-tracking branch 'origin/main'
+- Hands-off CI for bstack: design, pre-commit checks and agent guards (#2)
+- CHANGELOG: install live-20261126-3fe4611
