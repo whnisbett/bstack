@@ -13,7 +13,7 @@ STALE_DAYS=21
 NOW=$(date +%s)
 COLLECTED=""
 
-emit() {  # $1: section header, $2: lines; prints and collects for stale check
+emit() { # $1: section header, $2: lines; prints and collects for stale check
   [ -z "$2" ] && return
   echo "$1"
   printf '%s\n\n' "$2"
@@ -31,8 +31,8 @@ DIR=$CWD
 while [ "$DIR" != "/" ]; do
   if [ -f "$DIR/agent_docs/INDEX.md" ]; then
     emit "── open TODO for this repo ($DIR/agent_docs/INDEX.md) ──" \
-      "$(awk '/^## TODO/{f=1;next} /^## /{f=0} f' "$DIR/agent_docs/INDEX.md" \
-         | grep -v '^Reading this index' | sed '/^$/d')"
+      "$(awk '/^## TODO/{f=1;next} /^## /{f=0} f' "$DIR/agent_docs/INDEX.md" |
+        grep -v '^Reading this index' | sed '/^$/d')"
     break
   fi
   DIR=$(dirname "$DIR")
@@ -47,7 +47,7 @@ while IFS= read -r line; do
   d=$(printf '%s' "$line" | grep -oE '\(20[0-9]{2}-[0-9]{2}-[0-9]{2}\)' | head -1 | tr -d '()')
   [ -z "$d" ] && continue
   ts=$(date -j -f '%Y-%m-%d' "$d" +%s 2>/dev/null) || continue
-  age=$(( (NOW - ts) / 86400 ))
+  age=$(((NOW - ts) / 86400))
   if [ "$age" -gt "$STALE_DAYS" ]; then
     STALE="$STALE
   ${age}d: $(printf '%s' "$line" | cut -c1-100)"

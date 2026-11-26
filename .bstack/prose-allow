@@ -1,0 +1,3 @@
+# Banned words from output-styles/plain.md that are allowed in this repo, one per line: word, then the reason.
+harness      the product noun: bstack is billy's Claude Code harness (harness-audit, harness-ab-test)
+orchestrate  keats is a literal orchestrator of agents

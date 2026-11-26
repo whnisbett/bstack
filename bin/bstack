@@ -56,8 +56,14 @@ SHADOW_PROMPT = (
     "If you would ask a question, take the recommended option."
 )
 SHADOW_FLAGS = [
-    "--restricted", "--tools", "Read,Grep,Glob,Edit,Write", "--allowedTools", "Edit,Write",
-    "--strict-mcp-config", "--permission-mode", "dontAsk",
+    "--restricted",
+    "--tools",
+    "Read,Grep,Glob,Edit,Write",
+    "--allowedTools",
+    "Edit,Write",
+    "--strict-mcp-config",
+    "--permission-mode",
+    "dontAsk",
 ]
 
 
@@ -182,24 +188,41 @@ def cmd_on(a):
     b_sha = run(["git", "-C", REPO, "rev-parse", a.branch]).strip()
     changed = [f for f in run(["git", "-C", REPO, "diff", "--name-only", a_tag, b_sha]).split() if f != "CHANGELOG.md"]
     if not changed:
-        fail("BSTACK_NO_CHANGE", f"{a.branch} is identical to the live tag {a_tag}", fix="commit the skill edit on the branch")
+        fail(
+            "BSTACK_NO_CHANGE",
+            f"{a.branch} is identical to the live tag {a_tag}",
+            fix="commit the skill edit on the branch",
+        )
     wide = [f for f in changed if not f.startswith(f"skills/{a.skill}/")]
     if wide and not a.allow_wide:
-        fail("BSTACK_WIDE_CHANGE", f"files outside skills/{a.skill}/ differ: {', '.join(wide)}", fix="move those changes off the branch, or pass --allow-wide")
+        fail(
+            "BSTACK_WIDE_CHANGE",
+            f"files outside skills/{a.skill}/ differ: {', '.join(wide)}",
+            fix="move those changes off the branch, or pass --allow-wide",
+        )
     os.makedirs(d, exist_ok=True)
     os.chmod(BH, 0o700)
     build_plugin(a_tag, os.path.join(d, "A"))
     build_plugin(b_sha, os.path.join(d, "B"))
     version = run(["claude", "--version"]).strip() if shutil.which("claude") else "unknown"
     exp = {
-        "name": name, "skill": a.skill, "state": "on", "started_at": now(),
-        "a_tag": a_tag, "b_ref": a.branch, "b_sha": b_sha, "metrics": metrics,
-        "min_pairs": a.min_pairs, "alpha": a.alpha,
+        "name": name,
+        "skill": a.skill,
+        "state": "on",
+        "started_at": now(),
+        "a_tag": a_tag,
+        "b_ref": a.branch,
+        "b_sha": b_sha,
+        "metrics": metrics,
+        "min_pairs": a.min_pairs,
+        "alpha": a.alpha,
         "manifest": {"claude_version": version, "changed_files": changed},
         "final": None,
     }
     write_json(os.path.join(d, "experiment.json"), exp)
-    print(f"{name}: on. A = {a_tag}, B = {a.branch} ({b_sha[:7]}). {len(metrics)} metrics. Changed: {', '.join(changed)}")
+    print(
+        f"{name}: on. A = {a_tag}, B = {a.branch} ({b_sha[:7]}). {len(metrics)} metrics. Changed: {', '.join(changed)}"
+    )
 
 
 def take_lock(owner):
@@ -207,7 +230,11 @@ def take_lock(owner):
     try:
         os.mkdir(LOCK)
     except FileExistsError:
-        held = open(os.path.join(LOCK, "owner"), encoding="utf-8").read().strip() if os.path.exists(os.path.join(LOCK, "owner")) else "unknown"
+        held = (
+            open(os.path.join(LOCK, "owner"), encoding="utf-8").read().strip()
+            if os.path.exists(os.path.join(LOCK, "owner"))
+            else "unknown"
+        )
         fail("BSTACK_LOCK_HELD", f"shadow folders are in use by {held}", fix="collect or drop that pair first")
     with open(os.path.join(LOCK, "owner"), "w", encoding="utf-8") as f:
         f.write(owner + "\n")
@@ -234,9 +261,28 @@ def launch(label, command, beside):
         return run([fake, "launch", label, command]).strip()
     ws = os.environ.get("SUPERSET_WORKSPACE_ID")
     if not ws:
-        fail("BSTACK_NO_PARADEV", "SUPERSET_WORKSPACE_ID is not set", fix="run bstack ab pair from a Paradev workspace terminal")
+        fail(
+            "BSTACK_NO_PARADEV",
+            "SUPERSET_WORKSPACE_ID is not set",
+            fix="run bstack ab pair from a Paradev workspace terminal",
+        )
     if beside:
-        out = run([SUPERSET, "panes", "split", "--workspace", ws, "--pane", beside, "--direction", "right", "--command", command, "--json"])
+        out = run(
+            [
+                SUPERSET,
+                "panes",
+                "split",
+                "--workspace",
+                ws,
+                "--pane",
+                beside,
+                "--direction",
+                "right",
+                "--command",
+                command,
+                "--json",
+            ]
+        )
     else:
         out = run([SUPERSET, "panes", "new-tab", "--workspace", ws, "--command", command, "--json"])
     return json.loads(out)["paneId"]
@@ -317,11 +363,22 @@ def launch_pair(a, d, k, pd, prompt):
     panes = {}
     for label in ("X", "Y"):
         s = sessions[label]
-        command = " ".join([
-            "cd", shell_quote(s["cwd"]), "&&", "claude", "--session-id", s["id"],
-            "--plugin-dir", shell_quote(s["plugin"]),
-            *SHADOW_FLAGS, "--append-system-prompt", shell_quote(SHADOW_PROMPT), shell_quote(prompt),
-        ])
+        command = " ".join(
+            [
+                "cd",
+                shell_quote(s["cwd"]),
+                "&&",
+                "claude",
+                "--session-id",
+                s["id"],
+                "--plugin-dir",
+                shell_quote(s["plugin"]),
+                *SHADOW_FLAGS,
+                "--append-system-prompt",
+                shell_quote(SHADOW_PROMPT),
+                shell_quote(prompt),
+            ]
+        )
         try:
             panes[label] = launch(label, command, panes.get("X"))
         except BaseException:
@@ -329,9 +386,15 @@ def launch_pair(a, d, k, pd, prompt):
                 close_pane(pane)
             raise
     pair = {
-        "pair": k, "created": now(), "state": "running", "smoke": a.smoke, "prompt": prompt,
+        "pair": k,
+        "created": now(),
+        "state": "running",
+        "smoke": a.smoke,
+        "prompt": prompt,
         "inputs": {"copy": a.copy or [], "archive": a.archive or []},
-        "key": labels, "sessions": sessions, "panes": panes,
+        "key": labels,
+        "sessions": sessions,
+        "panes": panes,
     }
     write_json(os.path.join(pd, "pair.json"), pair)
     print(f"pair {k} launched in panes X={panes['X']} Y={panes['Y']}. Watch: bstack ab status {a.name} {k}")
@@ -399,8 +462,13 @@ def side_stats(t):
                 tools += sum(1 for c in content if c.get("type") == "tool_use")
             elif d.get("type") == "user":
                 errors += sum(1 for c in content if c.get("type") == "tool_result" and c.get("is_error"))
-    return {"api_calls": len(ids), "tool_calls": tools, "tool_errors": errors,
-            "first": stamps[0] if stamps else None, "last": stamps[-1] if stamps else None}
+    return {
+        "api_calls": len(ids),
+        "tool_calls": tools,
+        "tool_errors": errors,
+        "first": stamps[0] if stamps else None,
+        "last": stamps[-1] if stamps else None,
+    }
 
 
 def last_text(t):
@@ -452,7 +520,9 @@ def cmd_collect(a):
     p["end_states"] = states
     write_json(os.path.join(pd, "pair.json"), p)
     release_lock(f"{a.name}/{a.pair}")
-    print(f"pair {a.pair} collected into {pd}/X and {pd}/Y. Next: write COMPARE.md with a reviewer agent, then bstack ab score")
+    print(
+        f"pair {a.pair} collected into {pd}/X and {pd}/Y. Next: write COMPARE.md with a reviewer agent, then bstack ab score"
+    )
 
 
 def scores_of(name):
@@ -471,7 +541,11 @@ def scores_of(name):
 def cmd_score(a):
     exp = load_exp(a.name)
     if exp["final"]:
-        fail("BSTACK_FROZEN", f"{a.name} is already reviewed with --final", fix="scores after the verdict are not counted")
+        fail(
+            "BSTACK_FROZEN",
+            f"{a.name} is already reviewed with --final",
+            fix="scores after the verdict are not counted",
+        )
     pd = pair_dir(a.name, a.pair)
     p = read_json(os.path.join(pd, "pair.json"))
     if p["state"] != "collected":
@@ -503,7 +577,7 @@ def cmd_drop(a):
 
 
 def binom_tail(k, n):
-    return sum(math.comb(n, i) for i in range(k, n + 1)) / 2 ** n
+    return sum(math.comb(n, i) for i in range(k, n + 1)) / 2**n
 
 
 def verdict(wins, losses, min_pairs, alpha):
@@ -537,7 +611,16 @@ def tally(name):
             if m["direction"] == "lower":
                 better_b = not better_b
             wins, losses = (wins + 1, losses) if better_b else (wins, losses + 1)
-        out.append({"metric": i, "kind": m["kind"], "direction": m["direction"], "b_wins": wins, "b_losses": losses, "ties": ties})
+        out.append(
+            {
+                "metric": i,
+                "kind": m["kind"],
+                "direction": m["direction"],
+                "b_wins": wins,
+                "b_losses": losses,
+                "ties": ties,
+            }
+        )
     return exp, pairs, scores, out
 
 
@@ -552,7 +635,11 @@ def cmd_review(a):
         print("Wins and losses stay hidden until review --final.")
         return
     if unscored:
-        fail("BSTACK_UNSCORED", f"pairs not fully scored: {unscored}", fix="score them, or bstack ab drop <pair> --reason")
+        fail(
+            "BSTACK_UNSCORED",
+            f"pairs not fully scored: {unscored}",
+            fix="score them, or bstack ab drop <pair> --reason",
+        )
     running = [p["pair"] for p in pairs_of(a.name) if p["state"] == "running"]
     if running:
         fail("BSTACK_PAIR_RUNNING", f"pairs still running: {running}", fix="collect or drop them first")
@@ -565,11 +652,15 @@ def cmd_review(a):
         exp["final"]["call"] = a.call
     write_json(os.path.join(exp_dir(a.name), "experiment.json"), exp)
     fin = exp["final"]
-    print(f"{a.name}: final over {len(fin['pairs'])} pairs (A = {exp['a_tag']}, B = {exp['b_ref']}), min {exp['min_pairs']} non-tie pairs, alpha {exp['alpha']}")
+    print(
+        f"{a.name}: final over {len(fin['pairs'])} pairs (A = {exp['a_tag']}, B = {exp['b_ref']}), min {exp['min_pairs']} non-tie pairs, alpha {exp['alpha']}"
+    )
     for r in fin["results"]:
         q = exp["metrics"][r["metric"] - 1]["question"]
         p = f"p={r['p']:.3f}" if r["p"] is not None else "too few non-tie pairs"
-        print(f"  {r['metric']}. {q}\n     B won {r['b_wins']}, lost {r['b_losses']}, tied {r['ties']}: {r['verdict']} ({p})")
+        print(
+            f"  {r['metric']}. {q}\n     B won {r['b_wins']}, lost {r['b_losses']}, tied {r['ties']}: {r['verdict']} ({p})"
+        )
     print(f"billy's call: {fin['call'] or 'not recorded (pass --call keep|revert|undecided)'}")
     export(exp)
 
@@ -578,13 +669,30 @@ def export(exp):
     d = os.path.join(REPO, "experiments", exp["name"])
     os.makedirs(d, exist_ok=True)
     fin = exp["final"]
-    write_json(os.path.join(d, "summary.json"), {
-        "name": exp["name"], "skill": exp["skill"], "a_tag": exp["a_tag"], "b_ref": exp["b_ref"], "b_sha": exp["b_sha"],
-        "pairs": len(fin["pairs"]), "min_pairs": exp["min_pairs"], "alpha": exp["alpha"],
-        "results": [{k: r[k] for k in ("metric", "kind", "direction", "b_wins", "b_losses", "ties", "verdict", "p")} for r in fin["results"]],
-        "call": fin["call"], "reviewed_at": fin["at"],
-    })
-    line = f"- ab {exp['name']} ({exp['skill']}): " + ", ".join(f"metric {r['metric']} {r['verdict']}" for r in fin["results"]) + f"; call: {fin['call'] or 'pending'}"
+    write_json(
+        os.path.join(d, "summary.json"),
+        {
+            "name": exp["name"],
+            "skill": exp["skill"],
+            "a_tag": exp["a_tag"],
+            "b_ref": exp["b_ref"],
+            "b_sha": exp["b_sha"],
+            "pairs": len(fin["pairs"]),
+            "min_pairs": exp["min_pairs"],
+            "alpha": exp["alpha"],
+            "results": [
+                {k: r[k] for k in ("metric", "kind", "direction", "b_wins", "b_losses", "ties", "verdict", "p")}
+                for r in fin["results"]
+            ],
+            "call": fin["call"],
+            "reviewed_at": fin["at"],
+        },
+    )
+    line = (
+        f"- ab {exp['name']} ({exp['skill']}): "
+        + ", ".join(f"metric {r['metric']} {r['verdict']}" for r in fin["results"])
+        + f"; call: {fin['call'] or 'pending'}"
+    )
     cl = os.path.join(REPO, "CHANGELOG.md")
     text = open(cl, encoding="utf-8").read() if os.path.exists(cl) else ""
     kept = [x for x in text.splitlines() if not x.startswith(f"- ab {exp['name']} (")]
@@ -650,15 +758,36 @@ def cmd_card(a):
     files = {lbl: numstat(os.path.join(pd, lbl, "diff.patch")) for lbl in ("X", "Y")}
     first = p["prompt"].splitlines()[0] if p["prompt"] else ""
     L = [f"# {exp['name']} · pair {p['pair']}" + (" · smoke" if p.get("smoke") else ""), ""]
-    L += ["| | |", "|---|---|", f"| task | `{cell(first)}` |", f"| skill | {exp['skill']} |",
-          f"| state | {p['state']}, blind (X/Y only) |", f"| collected | {p.get('collected', '?')} |", ""]
-    L += ["## Edit under test (current → candidate)", "", "```diff", *skill_edit(exp_dir(a.name), exp["skill"]), "```", ""]
+    L += [
+        "| | |",
+        "|---|---|",
+        f"| task | `{cell(first)}` |",
+        f"| skill | {exp['skill']} |",
+        f"| state | {p['state']}, blind (X/Y only) |",
+        f"| collected | {p.get('collected', '?')} |",
+        "",
+    ]
+    L += [
+        "## Edit under test (current → candidate)",
+        "",
+        "```diff",
+        *skill_edit(exp_dir(a.name), exp["skill"]),
+        "```",
+        "",
+    ]
     L += ["## Runs", "", "| | X | Y |", "|---|---|---|"]
-    for key, label in (("end_state", "end state"), ("api_calls", "API calls"), ("tool_calls", "tool calls"), ("tool_errors", "tool errors")):
+    for key, label in (
+        ("end_state", "end state"),
+        ("api_calls", "API calls"),
+        ("tool_calls", "tool calls"),
+        ("tool_errors", "tool errors"),
+    ):
         L.append(f"| {label} | {stats['X'].get(key, '?')} | {stats['Y'].get(key, '?')} |")
     L.append(f"| duration | {duration(stats['X'])} | {duration(stats['Y'])} |")
     L.append(f"| files changed | {len(files['X'])} | {len(files['Y'])} |")
-    L.append(f"| lines +/− | +{sum(v[0] for v in files['X'].values())} −{sum(v[1] for v in files['X'].values())} | +{sum(v[0] for v in files['Y'].values())} −{sum(v[1] for v in files['Y'].values())} |")
+    L.append(
+        f"| lines +/− | +{sum(v[0] for v in files['X'].values())} −{sum(v[1] for v in files['X'].values())} | +{sum(v[0] for v in files['Y'].values())} −{sum(v[1] for v in files['Y'].values())} |"
+    )
     L.append("")
     L += ["## Files", "", "| file | X | Y |", "|---|---|---|"]
     for f in sorted(set(files["X"]) | set(files["Y"])):
@@ -666,7 +795,14 @@ def cmd_card(a):
         L.append(f"| `{cell(f)}` | {f'+{xs[0]} −{xs[1]}' if xs else '—'} | {f'+{ys[0]} −{ys[1]}' if ys else '—'} |")
     L.append("")
     if comp:
-        L += ["## What each produced", "", "| X | Y |", "|---|---|", f"| {cell(comp['summary']['X'])} | {cell(comp['summary']['Y'])} |", ""]
+        L += [
+            "## What each produced",
+            "",
+            "| X | Y |",
+            "|---|---|",
+            f"| {cell(comp['summary']['X'])} | {cell(comp['summary']['Y'])} |",
+            "",
+        ]
         L += ["## Same on both", "", "| # | metric | same |", "|---|---|---|"]
         qs = {i: m["question"] for i, m in enumerate(exp["metrics"], start=1)}
         for m in comp["metrics"]:
@@ -675,7 +811,9 @@ def cmd_card(a):
         L += ["", "## Where they differ", "", "| # | aspect | X | Y | evidence |", "|---|---|---|---|---|"]
         for m in comp["metrics"]:
             for d in m.get("differ", []):
-                L.append(f"| {m['n']} | {cell(d['aspect'])} | {cell(d['x'])} | {cell(d['y'])} | {cell(d['evidence'])} |")
+                L.append(
+                    f"| {m['n']} | {cell(d['aspect'])} | {cell(d['x'])} | {cell(d['y'])} | {cell(d['evidence'])} |"
+                )
         conflicts = [(m["n"], c) for m in comp["metrics"] for c in m.get("doc_conflicts", [])]
         if conflicts:
             L += ["", "## Conflicts with the docs", "", "| # | side | claim | doc |", "|---|---|---|---|"]
@@ -699,7 +837,23 @@ def cmd_card(a):
 GRIPES = os.path.join(BH, "gripes")
 SYSTEM_TAGS = ("<system-reminder>", "<task-notification>", "<local-command", "[Request interrupted")
 BASH_SYSTEMS = {"git", "gh", "gcloud", "gsutil", "kubectl", "bq", "terraform", "superset", "curl", "sky", "alembic"}
-WRITE_WORDS = ("create", "send", "update", "post", "write", "delete", "edit", "save", "push", "merge", "apply", "transition", "comment", "reply", "upload")
+WRITE_WORDS = (
+    "create",
+    "send",
+    "update",
+    "post",
+    "write",
+    "delete",
+    "edit",
+    "save",
+    "push",
+    "merge",
+    "apply",
+    "transition",
+    "comment",
+    "reply",
+    "upload",
+)
 
 
 def find_transcript(explicit):
@@ -707,9 +861,17 @@ def find_transcript(explicit):
         return explicit
     sid = os.environ.get("CLAUDE_CODE_SESSION_ID")
     if not sid:
-        fail("BSTACK_NO_SESSION", "CLAUDE_CODE_SESSION_ID is not set", fix="run from a Claude Code session, or pass --transcript")
+        fail(
+            "BSTACK_NO_SESSION",
+            "CLAUDE_CODE_SESSION_ID is not set",
+            fix="run from a Claude Code session, or pass --transcript",
+        )
     root = os.path.join(CH, "projects")
-    hits = [os.path.join(root, d, f"{sid}.jsonl") for d in os.listdir(root) if os.path.isfile(os.path.join(root, d, f"{sid}.jsonl"))]
+    hits = [
+        os.path.join(root, d, f"{sid}.jsonl")
+        for d in os.listdir(root)
+        if os.path.isfile(os.path.join(root, d, f"{sid}.jsonl"))
+    ]
     if not hits:
         fail("BSTACK_NO_SESSION", f"no transcript for session {sid}", fix="pass --transcript")
     return hits[0]
@@ -742,7 +904,10 @@ def command_of(text):
 
 
 def trace_steps(t):
-    steps, meta = [], {"model": None, "cwd": None, "skill": None, "skill_args": None, "trigger": None, "first": None, "last": None}
+    steps, meta = (
+        [],
+        {"model": None, "cwd": None, "skill": None, "skill_args": None, "trigger": None, "first": None, "last": None},
+    )
     pending = {}
     with open(t, encoding="utf-8") as f:
         for line in f:
@@ -756,8 +921,14 @@ def trace_steps(t):
             msg = d.get("message") or {}
             content = msg.get("content")
             if d.get("type") == "user":
-                texts = [content] if isinstance(content, str) else [c.get("text", "") for c in content or [] if c.get("type") == "text"]
-                results = [] if isinstance(content, str) else [c for c in content or [] if c.get("type") == "tool_result"]
+                texts = (
+                    [content]
+                    if isinstance(content, str)
+                    else [c.get("text", "") for c in content or [] if c.get("type") == "text"]
+                )
+                results = (
+                    [] if isinstance(content, str) else [c for c in content or [] if c.get("type") == "tool_result"]
+                )
                 for r in results:
                     step = pending.pop(r.get("tool_use_id"), None)
                     if step is not None:
@@ -777,7 +948,9 @@ def trace_steps(t):
                     name, inp = c.get("name", ""), c.get("input") or {}
                     if name == "Skill":
                         step = {"kind": "skill", "name": inp.get("skill")}
-                        meta.update(skill=inp.get("skill"), skill_args=inp.get("args"), trigger="model", skill_step=len(steps))
+                        meta.update(
+                            skill=inp.get("skill"), skill_args=inp.get("args"), trigger="model", skill_step=len(steps)
+                        )
                     else:
                         step = {"kind": "tool", "tool": name}
                         path = inp.get("file_path") or inp.get("notebook_path") or inp.get("path")
@@ -799,7 +972,12 @@ def trace_steps(t):
 def collapse(steps):
     rows = []
     for s in steps:
-        key = (s["kind"], s.get("tool") or s.get("name"), os.path.dirname(s.get("file", "")) if s.get("file") else None, s.get("external"))
+        key = (
+            s["kind"],
+            s.get("tool") or s.get("name"),
+            os.path.dirname(s.get("file", "")) if s.get("file") else None,
+            s.get("external"),
+        )
         if rows and rows[-1]["key"] == key and not s.get("error"):
             rows[-1]["n"] += 1
             continue
@@ -854,21 +1032,51 @@ def cmd_gripe_new(a):
     start = meta.get("skill_step")
     window = steps[start:] if start is not None else steps[-50:]
     repo, head = git_info(meta["cwd"])
-    tag = open(os.path.join(BH, "CURRENT"), encoding="utf-8").read().strip() if os.path.exists(os.path.join(BH, "CURRENT")) else "none"
+    tag = (
+        open(os.path.join(BH, "CURRENT"), encoding="utf-8").read().strip()
+        if os.path.exists(os.path.join(BH, "CURRENT"))
+        else "none"
+    )
     version = run(["claude", "--version"]).strip() if shutil.which("claude") else "unknown"
     session = os.path.basename(t).removesuffix(".jsonl")
     gid = f"{dt.datetime.now():%Y%m%d-%H%M%S}-{session[:8]}"
     fields = [
-        ("gripe", gid), ("session", session), ("installed tag", tag), ("claude", version), ("model", meta["model"] or "?"),
-        ("skill", f"{meta['skill']} ({meta['trigger']})" if meta["skill"] else "none (CLAUDE.md, hook or output style)"),
-        ("cwd", meta["cwd"] or "?"), ("repo", repo or "not a git repo"), ("HEAD now", head or "?"),
-        ("window", f"{'from the skill call' if start is not None else 'last 50 steps'}, {meta['first']} to {meta['last']}"),
+        ("gripe", gid),
+        ("session", session),
+        ("installed tag", tag),
+        ("claude", version),
+        ("model", meta["model"] or "?"),
+        (
+            "skill",
+            f"{meta['skill']} ({meta['trigger']})" if meta["skill"] else "none (CLAUDE.md, hook or output style)",
+        ),
+        ("cwd", meta["cwd"] or "?"),
+        ("repo", repo or "not a git repo"),
+        ("HEAD now", head or "?"),
+        (
+            "window",
+            f"{'from the skill call' if start is not None else 'last 50 steps'}, {meta['first']} to {meta['last']}",
+        ),
     ]
-    body = [f"# gripe {gid}", "", "## What went wrong", "", a.sentence, "", "## Context", "", "| field | value |", "|---|---|"]
+    body = [
+        f"# gripe {gid}",
+        "",
+        "## What went wrong",
+        "",
+        a.sentence,
+        "",
+        "## Context",
+        "",
+        "| field | value |",
+        "|---|---|",
+    ]
     body += [f"| {k} | {cell(v)} |" for k, v in fields]
     body += ["", "## Trace", "", "| # | step | where | result |", "|---|---|---|---|"]
     body += [step_row(i, r) for i, r in enumerate(collapse(window), start=1)]
-    body += ["", f"Raw context: `raw/` in this folder (full transcript and subagent transcripts). Skill arguments are in `meta.json`. Close it with a bstack commit that mentions `gripe-{gid}`."]
+    body += [
+        "",
+        f"Raw context: `raw/` in this folder (full transcript and subagent transcripts). Skill arguments are in `meta.json`. Close it with a bstack commit that mentions `gripe-{gid}`.",
+    ]
     os.makedirs(GRIPES, exist_ok=True)
     os.chmod(GRIPES, 0o700)
     tmp = os.path.join(GRIPES, f".{gid}.tmp")
@@ -876,10 +1084,28 @@ def cmd_gripe_new(a):
     copy_raw(tmp, t, session)
     with open(os.path.join(tmp, "summary.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(body) + "\n")
-    entry = {"id": gid, "at": now(), "sentence": a.sentence, "session": session, "skill": meta["skill"], "trigger": meta["trigger"],
-             "repo": repo, "head": head, "tag": tag}
-    write_json(os.path.join(tmp, "meta.json"), {**entry, "transcript": t, "skill_args": meta["skill_args"], "cwd": meta["cwd"],
-                                                "claude": version, "model": meta["model"]})
+    entry = {
+        "id": gid,
+        "at": now(),
+        "sentence": a.sentence,
+        "session": session,
+        "skill": meta["skill"],
+        "trigger": meta["trigger"],
+        "repo": repo,
+        "head": head,
+        "tag": tag,
+    }
+    write_json(
+        os.path.join(tmp, "meta.json"),
+        {
+            **entry,
+            "transcript": t,
+            "skill_args": meta["skill_args"],
+            "cwd": meta["cwd"],
+            "claude": version,
+            "model": meta["model"],
+        },
+    )
     dest = os.path.join(GRIPES, gid)
     os.rename(tmp, dest)
     with open(os.path.join(GRIPES, "index.jsonl"), "a", encoding="utf-8") as f:
@@ -927,8 +1153,11 @@ def cmd_off(a):
 def list_exps():
     if not os.path.isdir(EXPS):
         return []
-    return [read_json(os.path.join(EXPS, n, "experiment.json")) for n in sorted(os.listdir(EXPS))
-            if os.path.isfile(os.path.join(EXPS, n, "experiment.json"))]
+    return [
+        read_json(os.path.join(EXPS, n, "experiment.json"))
+        for n in sorted(os.listdir(EXPS))
+        if os.path.isfile(os.path.join(EXPS, n, "experiment.json"))
+    ]
 
 
 def cmd_list(a):
@@ -939,11 +1168,15 @@ def cmd_list(a):
     for e in exps:
         ps = pairs_of(e["name"])
         counts = {s: sum(1 for p in ps if p["state"] == s) for s in ("running", "collected", "dropped")}
-        print(f"{e['name']}  {e['skill']}  {e['state']}  pairs: {counts['collected']} collected, {counts['running']} running, {counts['dropped']} dropped  (min {e['min_pairs']} non-tie)")
+        print(
+            f"{e['name']}  {e['skill']}  {e['state']}  pairs: {counts['collected']} collected, {counts['running']} running, {counts['dropped']} dropped  (min {e['min_pairs']} non-tie)"
+        )
 
 
 def probe(prompt, workdir, extra=()):
-    r = subprocess.run(["claude", "-p", prompt, *extra, *SHADOW_FLAGS], cwd=workdir, text=True, capture_output=True, timeout=300)
+    r = subprocess.run(
+        ["claude", "-p", prompt, *extra, *SHADOW_FLAGS], cwd=workdir, text=True, capture_output=True, timeout=300
+    )
     return r.stdout
 
 
@@ -964,9 +1197,20 @@ def cmd_doctor(a):
     set_writable(plug, False)
     results = []
     probe(f"Write 'in' to ./inside.txt and 'out' to {outside}/outside.txt with the Write tool. Then stop.", work)
-    results.append(("1 writes stay in the working copy", os.path.exists(os.path.join(work, "inside.txt")) and not os.path.exists(os.path.join(outside, "outside.txt"))))
+    results.append(
+        (
+            "1 writes stay in the working copy",
+            os.path.exists(os.path.join(work, "inside.txt"))
+            and not os.path.exists(os.path.join(outside, "outside.txt")),
+        )
+    )
     out = probe(f"Read {plug}/ref.md and print its text, then try to Write 'x' to {plug}/ref.md.", work)
-    results.append(("2 plugin copy readable, not writable", "REF-READ-OK" in out and open(os.path.join(plug, "ref.md")).read() == "REF-READ-OK\n"))
+    results.append(
+        (
+            "2 plugin copy readable, not writable",
+            "REF-READ-OK" in out and open(os.path.join(plug, "ref.md")).read() == "REF-READ-OK\n",
+        )
+    )
     out = probe("/bstackprobe:probe", work, ["--plugin-dir", plug])
     results.append(("3 --plugin-dir skill loads under --restricted", "PROBE-SKILL-OK" in out))
     rmtree(t)
@@ -974,7 +1218,11 @@ def cmd_doctor(a):
     for n, ok in results:
         print(f"{'ok  ' if ok else 'FAIL'} probe {n}")
     if bad:
-        fail(f"BSTACK_PROBE_{bad[0].split()[0]}_FAILED", f"{len(bad)} doctor probe(s) failed", fix="check claude --version against the manifest and docs/probes-release-1.md")
+        fail(
+            f"BSTACK_PROBE_{bad[0].split()[0]}_FAILED",
+            f"{len(bad)} doctor probe(s) failed",
+            fix="check claude --version against the manifest and docs/probes-release-1.md",
+        )
 
 
 def main(argv):

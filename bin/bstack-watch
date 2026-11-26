@@ -8,6 +8,7 @@
 
 The full view writes <exp dir>/unblinded with a timestamp, so the pair's results can say grading was not blind.
 """
+
 import json
 import os
 import shutil
@@ -79,7 +80,10 @@ class Side:
             elapsed = int(time.time() - self.started)
         else:
             elapsed = 0
-        return [f"[{self.label}] {state}", f"calls {len(self.msg_ids)}  tools {self.tools}  elapsed {elapsed // 60}m{elapsed % 60:02d}s"]
+        return [
+            f"[{self.label}] {state}",
+            f"calls {len(self.msg_ids)}  tools {self.tools}  elapsed {elapsed // 60}m{elapsed % 60:02d}s",
+        ]
 
 
 def brief(inp):
@@ -98,7 +102,7 @@ def column(side, width, height, blind):
         for kind, text in side.events:
             mark = {"tool": "> ", "text": "  ", "done": "= "}[kind]
             body.append((mark + text)[:width])
-        lines += body[-(height - len(lines)):]
+        lines += body[-(height - len(lines)) :]
     return [line[:width].ljust(width) for line in lines] + [" " * width] * max(0, height - len(lines))
 
 

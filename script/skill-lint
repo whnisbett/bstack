@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""Fails when a SKILL.md has no name or description, or its description lacks a trigger phrase
+("Use for" or "Fires on") or a "NOT for" exclusion. Skills listed in .bstack/skill-baseline skip
+the last two rules until an A/B pair changes their description.
+"""
+
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def baseline():
+    path = ROOT / ".bstack/skill-baseline"
+    if not path.exists():
+        return set()
+    return {line.split()[0] for line in path.read_text().splitlines() if line.split("#", 1)[0].strip()}
+
+
+def frontmatter(text):
+    if not text.startswith("---\n") or (end := text.find("\n---", 4)) < 0:
+        return None
+    fields = {}
+    for line in text[4:end].splitlines():
+        if m := re.match(r"(\w[\w-]*):\s*(.*)", line):
+            fields[m.group(1)] = m.group(2).strip().strip('"')
+    return fields
+
+
+def main(names):
+    exempt = baseline()
+    problems = []
+    for name in names:
+        fields = frontmatter(Path(name).read_text())
+        if fields is None:
+            problems.append(f"{name}:1: no YAML frontmatter")
+            continue
+        problems += [f"{name}:1: frontmatter has no {k}" for k in ("name", "description") if not fields.get(k)]
+        desc = fields.get("description", "")
+        if name not in exempt:
+            if not re.search(r"\b(Use for|Fires on)\b:?\s*(?!NOT for)[^\s.]", desc):
+                problems.append(f'{name}:1: description needs a trigger phrase ("Use for:" or "Fires on")')
+            if not re.search(r"\bNOT for\b:?\s*[^\s.]", desc):
+                problems.append(f'{name}:1: description needs a "NOT for" exclusion')
+    for p in problems:
+        print(p)
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

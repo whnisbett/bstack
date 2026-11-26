@@ -4,15 +4,23 @@ set -uo pipefail
 SRC=$(cd "$(dirname "$0")/.." && pwd)
 B=$SRC/bin/bstack
 PASS=0 FAILS=0
-check() { if eval "$2"; then PASS=$((PASS + 1)); echo "ok   $1"; else FAILS=$((FAILS + 1)); echo "FAIL $1"; echo "     $2"; fi; }
-T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+check() { if eval "$2"; then
+  PASS=$((PASS + 1))
+  echo "ok   $1"
+else
+  FAILS=$((FAILS + 1))
+  echo "FAIL $1"
+  echo "     $2"
+fi; }
+T=$(mktemp -d)
+trap 'rm -rf "$T"' EXIT
 export BSTACK_HOME=$T/bh CLAUDE_HOME=$T/ch BSTACK_REPO=$T/bstack
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 mkdir -p "$T/bh" "$T/ch/projects/p/s1abcdefg/subagents" "$T/repo" "$T/bstack"
-echo live-9 > "$T/bh/CURRENT"
+echo live-9 >"$T/bh/CURRENT"
 git -C "$T/repo" init -q && git -C "$T/repo" commit -q --allow-empty -m base
 git -C "$T/bstack" init -q -b main && git -C "$T/bstack" config core.hooksPath /dev/null && git -C "$T/bstack" commit -q --allow-empty -m base
-echo '{"x":1}' > "$T/ch/projects/p/s1abcdefg/subagents/agent-1.jsonl"
+echo '{"x":1}' >"$T/ch/projects/p/s1abcdefg/subagents/agent-1.jsonl"
 TR=$T/ch/projects/p/s1abcdefg.jsonl
 {
   echo "{\"type\":\"user\",\"cwd\":\"$T/repo\",\"timestamp\":\"2026-11-26T10:00:00Z\",\"message\":{\"content\":\"SECRET-EARLY-PROMPT\"}}"
@@ -24,10 +32,13 @@ TR=$T/ch/projects/p/s1abcdefg.jsonl
   echo '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"s1","is_error":true,"content":"denied"}]}}'
   echo '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"b1","name":"Bash","input":{"command":"git -C /x push origin main"}}]}}'
   echo '{"type":"assistant","timestamp":"2026-11-26T10:09:00Z","message":{"content":[{"type":"text","text":"SECRET-REPLY"}]}}'
-} > "$TR"
+} >"$TR"
 
-out=$("$B" gripe new "envoy opened the PR without running tests" --transcript "$TR" 2>&1); rc=$?
-G=$(echo "$out" | head -1); S=$G/summary.md; ID=$(basename "$G")
+out=$("$B" gripe new "envoy opened the PR without running tests" --transcript "$TR" 2>&1)
+rc=$?
+G=$(echo "$out" | head -1)
+S=$G/summary.md
+ID=$(basename "$G")
 check "new files a gripe folder and prints its summary" "[ $rc = 0 ] && [ -f $S ] && echo \"\$out\" | grep -q 'envoy opened the PR'"
 check "the gripe id carries the session prefix" "echo $ID | grep -qE '^[0-9]{8}-[0-9]{6}-s1abcdef$'"
 check "raw transcript and subagents are copied into the gripe" "[ -f $G/raw/s1abcdefg.jsonl ] && [ -f $G/raw/subagents/agent-1.jsonl ] && [ ! -e $G/raw.tmp ]"

@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>bstack CI Today</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: one column. Repo files, then the two moments checks run, then before/after, proof, open items. */
+:root {
+  --bg: #f6f7f5; --panel: #ffffff; --ink: #1b1f1d; --muted: #5b6460; --line: #d9dfdb;
+  --accent: #1f7a5c; --accent-bg: #e4f3ec; --guard: #6b4bb3; --guard-bg: #efeaf9;
+  --del: #b3412f; --del-bg: #f8e6e2; --amber: #a06a12; --amber-bg: #fbf1e2; --code-bg: #eef1ef;
+  --display: "Space Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --body: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121514; --panel: #1a1e1c; --ink: #e6ebe8; --muted: #9aa5a0; --line: #2c3330;
+    --accent: #5cc79d; --accent-bg: #17301f; --guard: #b49af0; --guard-bg: #241d38;
+    --del: #ef7b66; --del-bg: #3a1c17; --amber: #e0a94a; --amber-bg: #2e2516; --code-bg: #222826; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #121514; --panel: #1a1e1c; --ink: #e6ebe8; --muted: #9aa5a0; --line: #2c3330;
+  --accent: #5cc79d; --accent-bg: #17301f; --guard: #b49af0; --guard-bg: #241d38;
+  --del: #ef7b66; --del-bg: #3a1c17; --amber: #e0a94a; --amber-bg: #2e2516; --code-bg: #222826; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.6 var(--body); }
+.wrap {
+  max-width: 960px; margin: 0 auto; padding-block: 40px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 36px;
+}
+h1, h2, h3 { font-family: var(--display); margin: 0; text-wrap: balance; }
+h1 { font-size: 2.1rem; line-height: 1.15; }
+h2 { font-size: 1.3rem; }
+h3 { font-size: 1rem; }
+p { margin: 0; max-width: 68ch; }
+.eyebrow { font: 500 .75rem var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.lede { color: var(--muted); font-size: 1.05rem; }
+header, section { display: flex; flex-direction: column; gap: 14px; }
+code { font-family: var(--mono); font-size: .86em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+.tree { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; font: .86rem/1.75 var(--mono); overflow-x: auto; white-space: pre; }
+.tree .n { color: var(--accent); font-weight: 500; }
+.tree .g { color: var(--guard); font-weight: 500; }
+.tree .c { color: var(--muted); }
+.flow { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 760px) { .flow { grid-template-columns: 1fr; } }
+.stage { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.stage .when { font: 500 .75rem var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.hooks { display: flex; flex-direction: column; gap: 6px; }
+.hook { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: .9rem; border-radius: 6px; padding: 6px 10px; background: var(--code-bg); }
+.hook.guard { background: var(--guard-bg); }
+.hook .t { font: 500 .7rem var(--mono); color: var(--muted); }
+.hook.guard .t { color: var(--guard); }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: .85rem; color: var(--muted); }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: middle; }
+.ba { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 760px) { .ba { grid-template-columns: 1fr; } }
+.col { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.col ul { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; font-size: .92rem; }
+.col.old { border-color: var(--del); }
+.col.old h3 { color: var(--del); }
+.col.new { border-color: var(--accent); }
+.col.new h3 { color: var(--accent); }
+.proof { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 760px) { .proof { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+.card .big { font: 700 1.5rem var(--display); font-variant-numeric: tabular-nums; }
+.card .sub { font-size: .84rem; color: var(--muted); }
+.demo { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow-x: auto; font: .8rem/1.6 var(--mono); padding: 12px 14px; white-space: pre; }
+.demo .f { color: var(--del); } .demo .p { color: var(--accent); }
+.flag { border-left: 3px solid var(--amber); background: var(--amber-bg); padding: 12px 14px; border-radius: 0 6px 6px 0; display: flex; flex-direction: column; gap: 8px; }
+.flag ul { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; }
+footer { color: var(--muted); font-size: .85rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <span class="eyebrow">bstack · repo CI</span>
+  <h1>bstack CI Today</h1>
+  <p class="lede">An ordinary pre-commit setup for this repo, plus two agent guards that normal linters don't cover. Same config runs on your commits and on GitHub.</p>
+</header>
+
+<section>
+  <h2>What's in the repo now</h2>
+  <div class="tree"><span class="n">.pre-commit-config.yaml</span>      <span class="c"># the list of checks, each tool pinned to a version</span>
+<span class="n">.github/workflows/check.yml</span>   <span class="c"># CI: runs the same checks plus the tests on every PR</span>
+script/
+  <span class="n">setup</span>                       <span class="c"># run once: installs pre-commit's tools and the git hooks</span>
+  <span class="n">test</span>                        <span class="c"># runs tests/*.sh, skips anything in tests/quarantine.txt</span>
+  <span class="g">prose-guard</span>                 <span class="c"># agent guard: plain.md's banned words</span>
+  <span class="g">skill-lint</span>                  <span class="c"># agent guard: skill descriptions need a trigger and a NOT-for</span>
+.bstack/
+  prose-allow                 <span class="c"># words allowed here: harness, orchestrate</span>
+  skill-baseline              <span class="c"># 6 older skills exempt until an A/B pair changes them</span>
+ruff.toml  .editorconfig  tests/.shellcheckrc   <span class="c"># each linter's own settings</span>
+tests/<span class="n">guards_test.sh</span>  tests/quarantine.txt</div>
+  <div class="legend"><span><i style="background:var(--accent)"></i>standard setup</span><span><i style="background:var(--guard)"></i>agent guards</span></div>
+</section>
+
+<section>
+  <h2>When the checks run</h2>
+  <div class="flow">
+    <div class="stage">
+      <span class="when">every git commit · on your Mac</span>
+      <h3>pre-commit, on the files being committed</h3>
+      <div class="hooks">
+        <div class="hook"><span>shellcheck · shfmt</span><span class="t">bash</span></div>
+        <div class="hook"><span>ruff check · ruff format</span><span class="t">python</span></div>
+        <div class="hook"><span>JSON, YAML, merge markers, large files</span><span class="t">basics</span></div>
+        <div class="hook"><span>gitleaks</span><span class="t">secrets</span></div>
+        <div class="hook guard"><span>prose guard on docs, skills, CLAUDE.md, README</span><span class="t">agent guard</span></div>
+        <div class="hook guard"><span>skill lint on SKILL.md files</span><span class="t">agent guard</span></div>
+        <div class="hook guard"><span>prose guard on the commit message</span><span class="t">agent guard</span></div>
+      </div>
+    </div>
+    <div class="stage">
+      <span class="when">every PR and push to main · on GitHub</span>
+      <h3>check.yml</h3>
+      <div class="hooks">
+        <div class="hook"><span>install pre-commit 4.5.1</span><span class="t">setup</span></div>
+        <div class="hook"><span>every check on the left, on all files</span><span class="t">lint + guards</span></div>
+        <div class="hook"><span><code>script/test</code>: all 5 test files</span><span class="t">tests</span></div>
+      </div>
+      <p>Read-only, no secrets, checkout action pinned to a commit. This is the result <code>bstack-merge</code> and <code>install.sh</code> will check later.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>A blocked commit, for real</h2>
+  <div class="demo">$ git commit -m "probe"        <span class="c"># docs/probe.md says "We leverage it."</span>
+shellcheck..........................................(no files to check)Skipped
+...
+prose guard (plain.md banned words).................................<span class="f">Failed</span>
+- hook id: prose-guard
+docs/probe.md:3: banned word "leverage" (output-styles/plain.md)
+<span class="c"># commit refused</span></div>
+</section>
+
+<section>
+  <h2>Before and after</h2>
+  <div class="ba">
+    <div class="col old">
+      <h3>Removed</h3>
+      <ul>
+        <li><code>bin/check</code>: 556 lines that rebuilt what pre-commit does</li>
+        <li><code>.bstack/tool-versions</code>: hand-kept checksum pins</li>
+        <li><code>tests/check_test.sh</code></li>
+        <li>The plugin edit hook, the trust list, the <code>whnisbett/</code> rules (never committed)</li>
+      </ul>
+    </div>
+    <div class="col new">
+      <h3>Added</h3>
+      <ul>
+        <li><code>.pre-commit-config.yaml</code> with 11 checks</li>
+        <li>Two guard scripts, about 60 lines each</li>
+        <li><code>script/setup</code>, <code>script/test</code>, <code>check.yml</code></li>
+        <li><code>tests/guards_test.sh</code> (8 cases)</li>
+      </ul>
+    </div>
+  </div>
+  <p>Net 422 lines fewer. Kept from earlier: the one-time reformat, the <code>install.sh</code> and <code>tickets.py</code> fixes, and the linter settings files.</p>
+</section>
+
+<section>
+  <h2>Proof</h2>
+  <div class="proof">
+    <div class="card"><div class="big">11 / 11</div><div class="sub">checks pass on the whole repo</div></div>
+    <div class="card"><div class="big">5 / 5</div><div class="sub">test files pass in <code>script/test</code></div></div>
+    <div class="card"><div class="big">8 / 8</div><div class="sub">guard tests catch their planted cases</div></div>
+    <div class="card"><div class="big">1</div><div class="sub">real commit blocked by the prose guard</div></div>
+  </div>
+</section>
+
+<section>
+  <div class="flag">
+    <b>Open</b>
+    <ul>
+      <li>CI hasn't run on GitHub yet. That needs your OK to push the branch and open a PR.</li>
+      <li>The slop guard isn't in, because it isn't built yet. It would be one more local hook next to the prose guard.</li>
+      <li>Your global <code>core.hooksPath</code> made <code>pre-commit install</code> refuse, so <code>script/setup</code> points this repo's hooks at <code>.git/bstack-hooks</code>. Your global gitleaks hook doesn't run in bstack anymore, and gitleaks runs inside pre-commit instead.</li>
+      <li><code>docs/ci-cheatsheet.html</code> still describes <code>bin/check</code>.</li>
+    </ul>
+  </div>
+</section>
+
+<footer>Branch <code>bstack-absorb-dependent-s-cc7c7cfb</code>, 5 commits ahead of main, not pushed.</footer>
+</div>
+</body>
+</html>
