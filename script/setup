@@ -5,8 +5,8 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 command -v pre-commit >/dev/null || {
-	echo "pre-commit not found. Install it: brew install pre-commit (or pipx install pre-commit)" >&2
-	exit 1
+  echo "pre-commit not found. Install it: brew install pre-commit (or pipx install pre-commit)" >&2
+  exit 1
 }
 hooks="$(git rev-parse --git-common-dir)/bstack-hooks"
 hooks=$(cd "$(dirname "$hooks")" && pwd)/$(basename "$hooks")

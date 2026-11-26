@@ -28,8 +28,14 @@ def banned_words():
     return [w.strip().lower() for w in words if w.strip() and w.strip().lower() not in allow]
 
 
+def stem(word):
+    return word[:-1] if word.endswith("e") else word
+
+
 def findings(label, text, words):
-    pattern = re.compile(r"\b(" + "|".join(re.escape(w) for w in words) + r")\w{0,3}\b", re.I)
+    if not words:
+        return []
+    pattern = re.compile(r"\b(" + "|".join(re.escape(stem(w)) for w in words) + r")\w*", re.I)
     out, in_fence = [], False
     for n, line in enumerate(text.splitlines(), 1):
         if line.lstrip().startswith("```"):
@@ -47,6 +53,9 @@ def main(argv):
     words = banned_words()
     problems = []
     if argv[:1] == ["--commit-msg"]:
+        if len(argv) != 2:
+            print("usage: script/prose-guard --commit-msg FILE", file=sys.stderr)
+            return 2
         text = "\n".join(line for line in Path(argv[1]).read_text().splitlines() if not line.startswith("#"))
         problems = findings("commit message", text, words)
     else:

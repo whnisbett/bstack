@@ -39,9 +39,9 @@ def main(names):
         problems += [f"{name}:1: frontmatter has no {k}" for k in ("name", "description") if not fields.get(k)]
         desc = fields.get("description", "")
         if name not in exempt:
-            if not re.search(r"\b(Use for|Fires on)\b", desc):
+            if not re.search(r"\b(Use for|Fires on)\b:?\s*(?!NOT for)[^\s.]", desc):
                 problems.append(f'{name}:1: description needs a trigger phrase ("Use for:" or "Fires on")')
-            if "NOT for" not in desc:
+            if not re.search(r"\bNOT for\b:?\s*[^\s.]", desc):
                 problems.append(f'{name}:1: description needs a "NOT for" exclusion')
     for p in problems:
         print(p)

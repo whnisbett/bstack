@@ -83,7 +83,7 @@ Releases 1 and 2 are built and live. Each item below waits on its trigger in "De
 - **Depends on / blocked by:** `bstack-merge` running and agents merging more than one PR a day.
 
 ## `bstack ci init`: copy the CI setup into another repo
-- **What:** A command that copies `bin/check`, `bin/bstack-merge`, `.githooks/`, `check.yml`, `.bstack/tiers` and the hook entries into another personal repo (origin under `whnisbett/`), with per-language checks.
+- **What:** A command that copies `.pre-commit-config.yaml`, `script/`, `bin/bstack-merge`, `check.yml`, `.bstack/tiers` and the hook entries into another personal repo (origin under `whnisbett/`), with per-language checks.
 - **Why:** billy wants the same hands-off CI in his other repos.
 - **Pros:** One setup reused everywhere.
 - **Cons:** Copied files drift with no update path, and one repo's 10 PRs don't prove the template.

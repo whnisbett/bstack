@@ -6,18 +6,18 @@ failed=0
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
 for t in tests/*.sh; do
-	if grep -qE "^${t}([[:space:]]|$)" tests/quarantine.txt 2>/dev/null; then
-		echo "skip (quarantined): $t"
-		continue
-	fi
-	start=$(date +%s)
-	if bash "$t" >"$log" 2>&1; then
-		echo "ok   $t ($(($(date +%s) - start))s)"
-	else
-		echo "FAIL $t ($(($(date +%s) - start))s)"
-		tail -20 "$log"
-		echo "If this test is flaky, ask billy to add it to tests/quarantine.txt."
-		failed=1
-	fi
+  if awk '{print $1}' tests/quarantine.txt 2>/dev/null | grep -qxF "$t"; then
+    echo "skip (quarantined): $t"
+    continue
+  fi
+  start=$(date +%s)
+  if bash "$t" >"$log" 2>&1; then
+    echo "ok   $t ($(($(date +%s) - start))s)"
+  else
+    echo "FAIL $t ($(($(date +%s) - start))s)"
+    tail -20 "$log"
+    echo "If this test is flaky, ask billy to add it to tests/quarantine.txt."
+    failed=1
+  fi
 done
 exit $failed
