@@ -71,6 +71,11 @@ out=$("$B" ab collect t1 1 2>&1); rc=$?
 check "collect writes answers, diffs and stats" "[ $rc = 0 ] && grep -q 'final answer X' $P/X/answer.md && grep -q plan.md $P/X/diff-stat.txt && [ ! -s $P/Y/diff.patch ] && jq -e '.api_calls == 2 and .tool_errors == 1' $P/X/stats.json >/dev/null"
 check "collect closes both panes and frees the shadow lock" "grep -q 'close pane-X' $T/launch.log && grep -q 'close pane-Y' $T/launch.log && [ ! -d $T/bh/shadow/lock ]"
 
+cat > $P/compare.json <<'J'
+{"summary":{"X":"x made plan.md","Y":"y made nothing"},"metrics":[{"n":1,"same":"both read the ticket","differ":[{"aspect":"plan file","x":"wrote plan.md","y":"none","evidence":"X/diff.patch:1"}],"doc_conflicts":[{"side":"Y","claim":"skipped the doc","doc":"context/ticket.md:1"}]},{"n":2,"same":"nothing notable","differ":[],"doc_conflicts":[]}],"where_to_look":[{"ref":"X/diff.patch:1","why":"only file"}]}
+J
+"$B" ab card t1 1 >/dev/null 2>&1
+check "card renders runs, files, differ rows and the skill edit as tables" "grep -q '| tool errors | 1 | 1 |' $P/CARD.md && grep -q '| \`plan.md\` | +1 −0 | — |' $P/CARD.md && grep -q '| 1 | plan file | wrote plan.md | none |' $P/CARD.md && grep -q '^+v2' $P/CARD.md"
 out=$("$B" ab score t1 1 3=X 2>&1); rc=$?
 check "a bad metric number exits 2 with BSTACK_BAD_SCORE" "[ $rc = 2 ] && echo \"\$out\" | grep -q BSTACK_BAD_SCORE"
 "$B" ab score t1 1 1=X 2=X --minutes 4 >/dev/null 2>&1

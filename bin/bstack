@@ -9,6 +9,7 @@
   bstack ab score <name> <pair> 1=X 2=tie ... [--minutes M]
   bstack ab drop <name> <pair> --reason TEXT
   bstack ab review <name> [--final] [--call keep|revert|undecided]
+  bstack ab card <name> <pair>       tables-only CARD.md for one collected pair
   bstack ab off <name>
   bstack ab list
   bstack ab doctor
@@ -19,6 +20,7 @@ Overrides for tests: BSTACK_HOME, BSTACK_REPO, CLAUDE_HOME, BSTACK_FAKE_LAUNCH.
 
 import argparse
 import datetime as dt
+import difflib
 import json
 import math
 import os
@@ -586,6 +588,109 @@ def export(exp):
     print(f"wrote {d}/summary.json and a CHANGELOG.md line for billy to commit")
 
 
+def numstat(patch_path):
+    files, cur = {}, None
+    with open(patch_path, encoding="utf-8") as f:
+        for line in f:
+            if line.startswith("diff --git "):
+                cur = line.rstrip("\n").split(" b/", 1)[-1]
+                files[cur] = [0, 0]
+            elif cur and line.startswith("+") and not line.startswith("+++"):
+                files[cur][0] += 1
+            elif cur and line.startswith("-") and not line.startswith("---"):
+                files[cur][1] += 1
+    return files
+
+
+def duration(stats):
+    if not stats.get("first") or not stats.get("last"):
+        return "?"
+    t0 = dt.datetime.fromisoformat(stats["first"].replace("Z", "+00:00"))
+    t1 = dt.datetime.fromisoformat(stats["last"].replace("Z", "+00:00"))
+    s = int((t1 - t0).total_seconds())
+    return f"{s // 60}m{s % 60:02d}s"
+
+
+def skill_edit(d, skill):
+    out = []
+    a_root, b_root = (os.path.join(d, s, "skills", skill) for s in ("A", "B"))
+    rels = set()
+    for root in (a_root, b_root):
+        for r, _, fs in os.walk(root):
+            rels.update(os.path.relpath(os.path.join(r, f), root) for f in fs)
+    for rel in sorted(rels):
+        texts = []
+        for root in (a_root, b_root):
+            p = os.path.join(root, rel)
+            texts.append(open(p, encoding="utf-8").read().splitlines() if os.path.exists(p) else [])
+        for line in difflib.unified_diff(texts[0], texts[1], f"current/{rel}", f"candidate/{rel}", lineterm="", n=0):
+            if not line.startswith("@@"):
+                out.append(line)
+    return out
+
+
+def cell(s):
+    return str(s).replace("|", "\\|").replace("\n", " ")
+
+
+def cmd_card(a):
+    exp = load_exp(a.name)
+    pd = pair_dir(a.name, a.pair)
+    p = read_json(os.path.join(pd, "pair.json"))
+    if p["state"] != "collected":
+        fail("BSTACK_NOT_COLLECTED", f"pair {a.pair} is {p['state']}", fix=f"bstack ab collect {a.name} {a.pair}")
+    cj = os.path.join(pd, "compare.json")
+    comp = read_json(cj) if os.path.exists(cj) else None
+    stats = {lbl: read_json(os.path.join(pd, lbl, "stats.json")) for lbl in ("X", "Y")}
+    files = {lbl: numstat(os.path.join(pd, lbl, "diff.patch")) for lbl in ("X", "Y")}
+    first = p["prompt"].splitlines()[0] if p["prompt"] else ""
+    L = [f"# {exp['name']} · pair {p['pair']}" + (" · smoke" if p.get("smoke") else ""), ""]
+    L += ["| | |", "|---|---|", f"| task | `{cell(first)}` |", f"| skill | {exp['skill']} |",
+          f"| state | {p['state']}, blind (X/Y only) |", f"| collected | {p.get('collected', '?')} |", ""]
+    L += ["## Edit under test (current → candidate)", "", "```diff", *skill_edit(exp_dir(a.name), exp["skill"]), "```", ""]
+    L += ["## Runs", "", "| | X | Y |", "|---|---|---|"]
+    for key, label in (("end_state", "end state"), ("api_calls", "API calls"), ("tool_calls", "tool calls"), ("tool_errors", "tool errors")):
+        L.append(f"| {label} | {stats['X'].get(key, '?')} | {stats['Y'].get(key, '?')} |")
+    L.append(f"| duration | {duration(stats['X'])} | {duration(stats['Y'])} |")
+    L.append(f"| files changed | {len(files['X'])} | {len(files['Y'])} |")
+    L.append(f"| lines +/− | +{sum(v[0] for v in files['X'].values())} −{sum(v[1] for v in files['X'].values())} | +{sum(v[0] for v in files['Y'].values())} −{sum(v[1] for v in files['Y'].values())} |")
+    L.append("")
+    L += ["## Files", "", "| file | X | Y |", "|---|---|---|"]
+    for f in sorted(set(files["X"]) | set(files["Y"])):
+        xs, ys = files["X"].get(f), files["Y"].get(f)
+        L.append(f"| `{cell(f)}` | {f'+{xs[0]} −{xs[1]}' if xs else '—'} | {f'+{ys[0]} −{ys[1]}' if ys else '—'} |")
+    L.append("")
+    if comp:
+        L += ["## What each produced", "", "| X | Y |", "|---|---|", f"| {cell(comp['summary']['X'])} | {cell(comp['summary']['Y'])} |", ""]
+        L += ["## Same on both", "", "| # | metric | same |", "|---|---|---|"]
+        qs = {i: m["question"] for i, m in enumerate(exp["metrics"], start=1)}
+        for m in comp["metrics"]:
+            q = qs.get(m["n"], "")
+            L.append(f"| {m['n']} | {cell(q[:70] + ('…' if len(q) > 70 else ''))} | {cell(m['same'])} |")
+        L += ["", "## Where they differ", "", "| # | aspect | X | Y | evidence |", "|---|---|---|---|---|"]
+        for m in comp["metrics"]:
+            for d in m.get("differ", []):
+                L.append(f"| {m['n']} | {cell(d['aspect'])} | {cell(d['x'])} | {cell(d['y'])} | {cell(d['evidence'])} |")
+        conflicts = [(m["n"], c) for m in comp["metrics"] for c in m.get("doc_conflicts", [])]
+        if conflicts:
+            L += ["", "## Conflicts with the docs", "", "| # | side | claim | doc |", "|---|---|---|---|"]
+            for n, c in conflicts:
+                L.append(f"| {n} | {c['side']} | {cell(c['claim'])} | `{cell(c['doc'])}` |")
+        L += ["", "## Where to look", "", "| ref | why |", "|---|---|"]
+        for w in comp.get("where_to_look", []):
+            L.append(f"| `{cell(w['ref'])}` | {cell(w['why'])} |")
+    else:
+        L += ["_No compare.json yet: run the reviewer step first._"]
+    picks = {m: r["pick"] for (k, m), r in scores_of(a.name).items() if k == p["pair"]}
+    L += ["", "## Your picks", "", "| # | pick |", "|---|---|"]
+    for i in range(1, len(exp["metrics"]) + 1):
+        L.append(f"| {i} | {picks.get(i, '—')} |")
+    out = os.path.join(pd, "CARD.md")
+    with open(out, "w", encoding="utf-8") as f:
+        f.write("\n".join(L) + "\n")
+    print(out)
+
+
 def cmd_off(a):
     exp = load_exp(a.name)
     if exp["state"] == "on":
@@ -694,6 +799,10 @@ def main(argv):
     p.add_argument("--final", action="store_true")
     p.add_argument("--call", choices=["keep", "revert", "undecided"])
     p.set_defaults(fn=cmd_review)
+    p = ab.add_parser("card")
+    p.add_argument("name")
+    p.add_argument("pair")
+    p.set_defaults(fn=cmd_card)
     p = ab.add_parser("off")
     p.add_argument("name")
     p.set_defaults(fn=cmd_off)

@@ -24,4 +24,6 @@ Write <PAIR>/COMPARE.md with:
    - Any claim either run makes that contradicts the context docs, with the doc path. Check facts against the docs and don't trust the runs.
 3. "Where to look": the 1-3 places in the diffs most worth billy's eyes, as file:line.
 
+Then write the same findings to <PAIR>/compare.json, exactly this shape: {"summary": {"X": "<one sentence>", "Y": "<one sentence>"}, "metrics": [{"n": 1, "same": "<one line>", "differ": [{"aspect": "<2-5 words>", "x": "<=20 words", "y": "<=20 words", "evidence": "<file:line refs>"}], "doc_conflicts": [{"side": "X|Y|both", "claim": "<=20 words", "doc": "<path:line>"}]}], "where_to_look": [{"ref": "<file:line>", "why": "<=15 words"}]}. One entry per metric, at most 3 differ items each, valid JSON.
+
 Rules: under 450 words. No verdict, no scores, no "X is better". No comments on writing style, length or formatting. Plain short sentences. Do not edit any other file.

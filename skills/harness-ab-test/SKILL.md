@@ -17,8 +17,8 @@ You are the orchestrator. `bin/bstack ab` (in `${CLAUDE_PLUGIN_ROOT}/bin/bstack`
 2. `bstack ab pair <name> --prompt-file <f> --copy <dir>=context --archive <repo>@<rev>:<path>=<dest>`. It opens a Paradev tab, X left and Y right. The first ever run may stop at a folder-trust prompt in a pane. Tell billy to accept it.
 3. Watch with Monitor: loop `bstack ab status <name> <pair>` every 5 s and emit a line only when a side's state changes (done, asking, stalled, errors). Say nothing otherwise.
 4. Both done: `bstack ab collect <name> <pair>`. That closes the panes and frees the shadow folders.
-5. Spawn a fresh reviewer agent with `references/compare.md`, filled in with the pair folder and metric list. It writes `<pair>/COMPARE.md`.
-6. Show billy the COMPARE.md summary. Ask him for X/Y/tie per metric and his minutes. Do NOT give your own read until he has answered. In pair 2 that anchored him.
+5. Spawn a fresh reviewer agent with `references/compare.md`, filled in with the pair folder and metric list. It writes `<pair>/COMPARE.md` and `<pair>/compare.json`.
+6. `bstack ab card <name> <pair>` turns compare.json, the run stats and the diffs into `<pair>/CARD.md`, which is tables only. Point billy at CARD.md, not at the prose. Ask him for X/Y/tie per metric and his minutes. Do NOT give your own read until he has answered. In pair 2 that anchored him.
 7. `bstack ab score <name> <pair> 1=X 2=tie ... --minutes <m>`.
 A failed or broken pair (both sides crippled by a setup problem) is `bstack ab drop <name> <pair> --reason "..."`, never scored.
 
