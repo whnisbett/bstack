@@ -42,7 +42,7 @@ bstack/
   .claude-plugin/marketplace.json
   skills/<personal skills>/
   skills/bstack/SKILL.md             # /bstack router: picks the bstack skill or command for a request
-  hooks/hooks.json + scripts         # comment-guard, infra-guard, todo-seed, chezmoi-drift
+  hooks/hooks.json + scripts         # todo-seed, chezmoi-drift (comment-guard and infra-guard deleted 2026-11-26)
   output-styles/plain.md
   home/CLAUDE.md, home/settings.json # no hook appears in both home/settings.json and hooks.json
   install.sh

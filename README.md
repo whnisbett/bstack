@@ -5,7 +5,7 @@ billy's Claude Code harness as one plugin repo, installed from tags of main. Edi
 ## Layout
 
 - `skills/` holds the personal skills (keats, envoy, harness-audit, closeout-session, diagnose, grill-me, tradeoffs, vault-research) and the `/bstack` router. They load as `/bstack:<name>`, and `/<name>` also works when no `~/.claude/skills/<name>` exists.
-- `hooks/hooks.json` wires `chezmoi-drift.sh` and `todo-seed.sh` on SessionStart. `comment-guard.sh` and `infra-guard.sh` are carried but not wired, matching the setup before bstack.
+- `hooks/hooks.json` wires `chezmoi-drift.sh` and `todo-seed.sh` on SessionStart.
 - `output-styles/plain.md` loads as `bstack:plain`.
 - `home/CLAUDE.md` and `home/settings.json` are copied to `~/.claude/` by install.sh, because a plugin can't carry them.
 
