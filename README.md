@@ -6,6 +6,7 @@ billy's Claude Code harness as one plugin repo, installed from tags of main. Edi
 
 - `skills/` holds the personal skills (keats, envoy, harness-audit, closeout-session, diagnose, grill-me, tradeoffs, vault-research) and the `/bstack` router. They load as `/bstack:<name>`, and `/<name>` also works when no `~/.claude/skills/<name>` exists.
 - `hooks/hooks.json` wires `chezmoi-drift.sh` and `todo-seed.sh` on SessionStart.
+- `hooks/slop_gate/` is the slop gate: Stop-time checks of Claude's own edits, advisory until a rule's replay labels clear the bar. `hooks.json` wires it on UserPromptSubmit, Pre/PostToolUse (edit tools), Stop and SessionEnd. Rules are in `hooks/slop_gate/RULES.md`, and the operator page is `~/Projects/billy-cookbook/slop-gate.md`.
 - `output-styles/plain.md` loads as `bstack:plain`.
 - `home/CLAUDE.md` and `home/settings.json` are copied to `~/.claude/` by install.sh, because a plugin can't carry them.
 
@@ -27,7 +28,7 @@ The `/bstack:harness-ab-test` skill drives `bin/bstack ab`. An agent acts as the
 
 ## Tests
 
-`tests/install_test.sh` (install.sh), `tests/ab_test.sh` (bin/bstack ab, plus ruff) and `tests/watch_test.sh` (bin/bstack-watch) and `tests/gripe_test.sh` (bin/bstack gripe) run against temp folders and fakes.
+`tests/install_test.sh` (install.sh), `tests/ab_test.sh` (bin/bstack ab, plus ruff) and `tests/watch_test.sh` (bin/bstack-watch) and `tests/gripe_test.sh` (bin/bstack gripe) run against temp folders and fakes. `uv run --with pytest pytest tests/slop_gate` covers the slop gate.
 
 ## First install on a machine
 
