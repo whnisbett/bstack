@@ -1,0 +1,6 @@
+{
+  "name": "bstack",
+  "description": "Local marketplace for the bstack plugin. install.sh registers it at ~/.bstack/live/current.",
+  "owner": { "name": "billy" },
+  "plugins": [{ "name": "bstack", "source": "./", "description": "billy's Claude Code harness" }]
+}

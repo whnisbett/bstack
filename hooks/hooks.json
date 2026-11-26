@@ -1,0 +1,8 @@
+{
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/chezmoi-drift.sh\"", "timeout": 10 }] },
+      { "hooks": [{ "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/todo-seed.sh\"", "timeout": 10 }] }
+    ]
+  }
+}

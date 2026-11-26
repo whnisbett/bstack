@@ -1,0 +1,14 @@
+# plan (entry: morning)
+
+The plan phase, 6 steps, then triage (`dispatch.md`). Create `plans/<today>.md` with a run stamp and `Phase: plan` at the top. Announce "plan done, entering triage" when step 6 lands. Every question uses the SKILL.md format (day map line, D-number, ELI10/Recommendation/Writes). No time estimates anywhere.
+
+**Resumed run** (today's plan file already has a committed table): before anything else, ask ONE question — patch and continue at the `Phase:` line's phase, or rerun the full plan phase — naming explicitly what each skipped phase still owes (intake window, close-out, interview, triage). On "patch": verify what step 5 should have left (first `route:billy` item In Progress, every committed item carrying `cos:today` + its route, dropped carried items cleaned), fix gaps as one write batch, continue at the `Phase:` line's phase. On "rerun": full 6 steps. A plan file written under an older skill version always leans rerun in the recommendation.
+
+1. **preflight.** Check the connectors the day needs: Slack, tracker, gcloud (`gcloud auth print-access-token >/dev/null`), Notion if a doc task is likely. Name each fix up front. Expired gcloud (`Reauthentication failed`, Workspace session length, no cron can refresh it): keats runs `gcloud auth login billy@augmodo.com --brief` in the background, tells billy to click his account in the browser tab, and re-checks when it exits.
+2. **intake.** Follow `intake.md`. Hold proposed tasks for step 4.
+3. **close-out.** Run `scripts/take_stock.py --since <last plan date>`. Read the last plan file; if it has no wrap/eod section, run `eod.md` steps 1-4 for that day first (rollover reasons from billy). Summarize what moved, what waits on billy (`waited-on-by`), what's avoided (`rolled` 2+). Before naming what billy owes on an In Review or `route:envoy` ticket, re-read its Progress log and Report, since plan-file notes go stale.
+4. **interview.** ALWAYS opens with the diff question: "intake found these N things — what am I missing?" (options: nothing / add tasks / brain-dump; additions become proposals on the spot). Then anchors (`weeks/<YYYY>-W<ww>.md`, ask for top 3 if missing), then the picks question: billy chooses 3-5 outcomes, each tagged anchor 1/2/3 or off-anchor, one named checkpoint. Go through In Progress items one by one: done, back to Todo, split, or keep.
+5. **writes.** Two approvals here: (a) the ROUTING question — four buckets (billy / envoy / subagent / keats), billy moves tickets between them; (b) the write batch — new tasks, status changes, `cos:today` + `route:` labels, first `route:billy` item to In Progress, dropped carried items cleaned. Apply after approval, re-read to confirm.
+6. **plan table.** Write the committed table (task, anchor, route, state, evidence) to the plan file. Deadline-ordered: `waited-on-by` + `rolled` 2+ first, then other `waited-on-by`, then due today, then the rest.
+
+Then `dispatch.md` (triage).

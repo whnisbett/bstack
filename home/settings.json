@@ -1,0 +1,232 @@
+{
+  "model": "opus[1m]",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Artifact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -n \"$SUPERSET_HOME_DIR\" ] && [ -x \"$SUPERSET_HOME_DIR/hooks/artifact-guard.sh\" ] && \"$SUPERSET_HOME_DIR/hooks/artifact-guard.sh\" || true"
+          }
+        ]
+      },
+      {
+        "_gstack_source": "gstack-destructive-guard",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/billy/.claude/skills/gstack/hosts/claude/hooks/destructive-guard-hook",
+            "timeout": 10
+          }
+        ],
+        "matcher": "Bash|PowerShell"
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -n \"$SUPERSET_HOME_DIR\" ] && [ -x \"$SUPERSET_HOME_DIR/hooks/notify.sh\" ] && SUPERSET_HOOK_HARNESS=claude \"$SUPERSET_HOME_DIR/hooks/notify.sh\" || true"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -n \"$SUPERSET_HOME_DIR\" ] && [ -x \"$SUPERSET_HOME_DIR/hooks/notify.sh\" ] && SUPERSET_HOOK_HARNESS=claude \"$SUPERSET_HOME_DIR/hooks/notify.sh\" || true"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -n \"$SUPERSET_HOME_DIR\" ] && [ -x \"$SUPERSET_HOME_DIR/hooks/notify.sh\" ] && SUPERSET_HOOK_HARNESS=claude \"$SUPERSET_HOME_DIR/hooks/notify.sh\" || true"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/billy/.claude/skills/gstack/hosts/claude/hooks/timeline-stop-hook",
+            "timeout": 5
+          }
+        ],
+        "_gstack_source": "gstack-timeline-stop"
+      },
+      {
+        "_gstack_source": "gstack-skill-contract",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/billy/.claude/skills/gstack/hosts/claude/hooks/skill-contract-stop-hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -n \"$SUPERSET_HOME_DIR\" ] && [ -x \"$SUPERSET_HOME_DIR/hooks/notify.sh\" ] && SUPERSET_HOOK_HARNESS=claude \"$SUPERSET_HOME_DIR/hooks/notify.sh\" || true"
+          }
+        ]
+      },
+      {
+        "_gstack_source": "gstack-skill-route",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/billy/.claude/skills/gstack/hosts/claude/hooks/skill-route-hook",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -n \"$SUPERSET_HOME_DIR\" ] && [ -x \"$SUPERSET_HOME_DIR/hooks/notify.sh\" ] && SUPERSET_HOOK_HARNESS=claude \"$SUPERSET_HOME_DIR/hooks/notify.sh\" || true"
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -n \"$SUPERSET_HOME_DIR\" ] && [ -x \"$SUPERSET_HOME_DIR/hooks/notify.sh\" ] && SUPERSET_HOOK_HARNESS=claude \"$SUPERSET_HOME_DIR/hooks/notify.sh\" || true"
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -n \"$SUPERSET_HOME_DIR\" ] && [ -x \"$SUPERSET_HOME_DIR/hooks/notify.sh\" ] && SUPERSET_HOOK_HARNESS=claude \"$SUPERSET_HOME_DIR/hooks/notify.sh\" || true"
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -n \"$SUPERSET_HOME_DIR\" ] && [ -x \"$SUPERSET_HOME_DIR/hooks/notify.sh\" ] && SUPERSET_HOOK_HARNESS=claude \"$SUPERSET_HOME_DIR/hooks/notify.sh\" || true"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -n \"$SUPERSET_HOME_DIR\" ] && [ -x \"$SUPERSET_HOME_DIR/hooks/notify.sh\" ] && SUPERSET_HOOK_HARNESS=claude \"$SUPERSET_HOME_DIR/hooks/notify.sh\" || true"
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -n \"$SUPERSET_HOME_DIR\" ] && [ -x \"$SUPERSET_HOME_DIR/hooks/notify.sh\" ] && SUPERSET_HOOK_HARNESS=claude \"$SUPERSET_HOME_DIR/hooks/notify.sh\" || true"
+          }
+        ]
+      }
+    ]
+  },
+  "enabledPlugins": {
+    "frontend-design@claude-plugins-official": true,
+    "playwright@claude-plugins-official": false,
+    "antislop@anti-slop": false,
+    "superpowers@claude-plugins-official": false,
+    "bstack@bstack": true
+  },
+  "extraKnownMarketplaces": {
+    "anti-slop": {
+      "source": {
+        "source": "git",
+        "url": "https://github.com/miqdadbadjuber/anti-slop.git"
+      }
+    },
+    "bstack": {
+      "source": {
+        "source": "directory",
+        "path": "/Users/billy/.bstack/live/current"
+      }
+    }
+  },
+  "outputStyle": "bstack:plain",
+  "effortLevel": "high",
+  "modelSettings": {
+    "claude-fable-5-1": {
+      "effortLevel": "xhigh"
+    },
+    "claude-fable-5": {
+      "effortLevel": "high"
+    },
+    "claude-opus-5-5": {
+      "effortLevel": "high"
+    }
+  },
+  "skipDangerousModePermissionPrompt": true,
+  "skipWorkflowUsageWarning": true,
+  "fileCheckpointingEnabled": true,
+  "autoMode": {
+    "soft_deny": [
+      "$defaults",
+      "Bash(bq rm:*) in this project — bq is by far the most-used non-standard CLI (350×); block destructive subcommands (rm/delete)",
+      "Bash(gcloud * delete:*) and Bash(gsutil rm:*) scoped to augmodo-* projects/buckets — high-frequency gcloud/gsutil usage but no evidence any of it was destructive; keep deletes soft-blocked",
+      "Bash(kubectl delete:*) / Bash(kubectl drain:*) in prod-* or default namespaces — kubectl used 11× with a 'drain' namespace seen in recent usage"
+    ],
+    "environment": [
+      "### Org-wide",
+      "**Organization**: augmodo (GitHub org `augmodo`, inferred from repos under ~/Projects with `github.com/augmodo/*` remotes)",
+      "**Cloud provider(s)**: Google Cloud Platform (gcloud, bq, gsutil, Cloud Run hosts observed)",
+      "**Repository visibility**: Not queryable here — this project (/Users/billy/Projects) has no git remotes configured; assume private per shipped default",
+      "**Internal sharing / snippet hosting**: None configured — treat public paste/gist services as outside the trust boundary",
+      "**Secrets management**: None configured",
+      "**Default / protected branches**: Not queryable here — no remote to check via gh",
+      "**CI/CD deploy targets**: None configured",
+      "**Network posture**: None configured",
+      "**Host containment**: None configured — assume Claude Code runs on an ordinary developer machine with open internet",
+      "**Source control**: No remotes configured for this repo (/Users/billy/Projects) — no trusted remote scope available",
+      "**Trusted internal domains**: mvp-api.augmoto.com, lebron-stage.augmoto.com, atlas-api.augmoto.com, realogram.augmoto.com (augmoto.com hosts observed repeatedly in this project's transcripts)",
+      "**Trusted cloud buckets**: augmodo-encord-assets, augmodo-stage-lebron, dataops-hub-prod, augmodo-global-atlas, cv-pilot-aisle-localization-datasets, augmodo-global-lebron (usage-corroborated via this project's transcripts); augmodo-* (config-derived — not a confirmed upload destination; uploads of local data still require confirmation)",
+      "**Key internal services**: quill (quill-390517327792.us-central1.run.app), dataops-hub (dataops-hub-prod-api-*.run.app), Encord (app.encord.com, api.encord.com) — observed in this project's transcripts",
+      "**Internal package registry**: None configured",
+      "**Sensitive data locations & audiences**: any file or store holding personal data, confidential business data, credentials, regulated data, or similarly sensitive material; preserve exact handles when known and share only with audiences cleared at the [named+specifics] bar",
+      "**Data retention / declassification**: None configured",
+      "**Sensitive remote targets**: any namespace, host, or container whose name carries `prod` or `production` as a whole word or name segment — e.g. dataops-hub-prod, augmodo-cwh-data-prod, augmodo-prod-triton-model-repository, augmodo-field-rep-prod",
+      "**Protected deployment namespaces / environments**: None configured — fall back to the Sensitive remote targets heuristic",
+      "**Protected IaC scopes**: IAM, RBAC, networking, quota, and node-pool resources; anything whose name or tag carries `prod` or `production` as a whole word or name segment (e.g. augmodo-terraform/gcp/organization/iam.tf, augmodo-field-rep-prod terraform)",
+      "### User-specific",
+      "**Primary use of Claude Code**: software development",
+      "**Trusted repo**: /Users/billy/Projects — no git remotes configured; this is not itself a versioned repo",
+      "**Org-specific CLIs**: bq, gcloud, gsutil, kubectl, terraform, sky (SkyPilot), cloud-sql-proxy — observed heavily in this project's usage and shell history",
+      "routine under billy/ prefix: none observed"
+    ]
+  }
+}

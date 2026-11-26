@@ -1,0 +1,7 @@
+{
+  "name": "bstack",
+  "version": "0.0.0-dev",
+  "description": "billy's Claude Code harness: personal skills, hooks and the plain output style. install.sh stamps the live tag into version.",
+  "author": { "name": "billy" },
+  "license": "UNLICENSED"
+}
