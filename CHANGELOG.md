@@ -4,3 +4,10 @@ One entry per install, appended by install.sh: the live tag, the date, and the c
 
 ## live-20261126-37a2410 (2026-11-26)
 - first install
+
+## live-20261126-dc07465 (2026-11-26)
+- Release 2: bstack ab and the harness-ab-test skill
+- Record shadow launch findings from pair 2
+- Add bstack-watch and record shadow live-view findings
+- Delete comment-guard and infra-guard
+- CHANGELOG: install live-20261126-37a2410
