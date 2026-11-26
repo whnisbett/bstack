@@ -1,5 +1,6 @@
 # Checks for bstack. script/setup installs the git hooks, CI runs the same config.
 default_install_hook_types: [pre-commit, commit-msg]
+default_stages: [pre-commit]
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -34,6 +35,7 @@ repos:
         name: prose guard (plain.md banned words)
         entry: script/prose-guard
         language: script
+        stages: [pre-commit]
         files: ^(skills/|docs/).*\.md$|^home/CLAUDE\.md$|^README\.md$
       - id: prose-guard-commit-msg
         name: prose guard (commit message)
@@ -44,4 +46,5 @@ repos:
         name: skill description lint
         entry: script/skill-lint
         language: script
+        stages: [pre-commit]
         files: (^|/)SKILL\.md$
