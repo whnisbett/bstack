@@ -99,7 +99,7 @@ def column(side, width, height, blind):
             mark = {"tool": "> ", "text": "  ", "done": "= "}[kind]
             body.append((mark + text)[:width])
         lines += body[-(height - len(lines)):]
-    return [l[:width].ljust(width) for l in lines] + [" " * width] * max(0, height - len(lines))
+    return [line[:width].ljust(width) for line in lines] + [" " * width] * max(0, height - len(lines))
 
 
 def render(a, b, blind):
@@ -107,7 +107,7 @@ def render(a, b, blind):
     w = (cols - 3) // 2
     h = rows - 2
     left, right = column(a, w, h, blind), column(b, w, h, blind)
-    return "\n".join(f"{l} | {r}" for l, r in zip(left, right))
+    return "\n".join(f"{lft} | {rgt}" for lft, rgt in zip(left, right))
 
 
 def main(argv):

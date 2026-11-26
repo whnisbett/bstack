@@ -17,9 +17,13 @@ billy's Claude Code harness as one plugin repo, installed from tags of main. Edi
 - The live tag is in `~/.bstack/CURRENT`.
 - If you change `~/.claude/settings.json` by hand (or a tool like gstack does), the next install stops with BSTACK_HOME_DRIFT. Copy the change into `home/` first, or pass `--force-home` to drop it.
 
+## A/B tests of a skill edit
+
+The `/bstack:harness-ab-test` skill drives `bin/bstack ab`. An agent acts as the orchestrator. It starts each pair, which opens two shadow sessions (X and Y) in a Paradev tab. It watches them with `bstack ab status`, collects them, and has a neutral reviewer write `COMPARE.md`. Then billy picks X, Y or tie per metric. `bstack ab review --final` maps the picks to A and B and runs an exact sign test per metric. The candidate branch must start from the live tag. Shadows run in `~/.bstack/shadow/work-X` and `work-Y`, one pair at a time. Run `bstack ab doctor` after a Claude Code upgrade. `bin/bstack-watch` is a terminal view of headless `stream-json` runs.
+
 ## Tests
 
-`tests/install_test.sh` runs install.sh against temp folders and a fake `claude`.
+`tests/install_test.sh` (install.sh), `tests/ab_test.sh` (bin/bstack ab, plus ruff) and `tests/watch_test.sh` (bin/bstack-watch) run against temp folders and fakes.
 
 ## First install on a machine
 

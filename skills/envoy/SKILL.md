@@ -26,7 +26,7 @@ billy is here now, so spend it: ask what the ticket can't answer. Derive the gap
 - Dated progress note at every milestone and BEFORE stopping for any reason. Link commits, PRs, and files instead of restating them.
 - Questions after billy leaves go to the Open-questions section, answered at pulses, don't block on them if a reasonable reversible default exists (log the default taken). A genuine A-or-B design call runs `/tradeoffs` first, so the ticket carries 2-3 checked options with a recommendation instead of a raw question.
 - Scope guard: this ticket only. Discoveries become proposals on the ticket. If billy drops an unrelated ask into this session, capture it on the ticket as "for keats" and keep working.
-- Respect billy's global rules: infra mutations need stated commands + approval, billy sends all messages, no try/except in Python.
+- Respect billy's global rules: infra mutations need stated commands + approval, billy sends all messages.
 
 ## 5. Report and hand back
 Write the final `## Report` (template in anatomy.md: status, what changed, evidence, open items, next action + owner). Set the ticket status label to review, NEVER Done, verification is keats/billy's. Then best-effort push: `SendMessage` to the keats/chief-of-staff session if it appears in `ListAgents` ("report written on <SLUG>, go read the ticket"), and tell billy to say "done" or "checkin" to keats. The report is always written before any push, the push only says to read the ticket.

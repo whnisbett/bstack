@@ -84,6 +84,17 @@ Portable skills move into bstack, on this laptop only (gate decision d2a). The r
 
 ## Release 2: /harness-ab-test
 
+### Amendment 2026-11-26, from hand-run pairs 1 and 2
+
+Pairs 1 and 2 (`~/Projects/experiments/bstack-ab-pair-{1,2}/`) changed how a pair runs. Where this list conflicts with the sections below, this list wins.
+- The agent driving the test (the orchestrator) starts each pair with `bstack ab pair`. No hook and no detached supervisor are involved. Lane C (automatic hooks) is still deferred.
+- Each side runs as an interactive `claude` session in a Paradev pane, X on the left and Y on the right, so billy can watch. X and Y are assigned at launch and stored in the pair's `pair.json`. `bstack` never prints the mapping before `review --final`.
+- Sides run in fixed folders `~/.bstack/shadow/work-X` and `work-Y`, so Claude's folder-trust prompt is answered once. That allows one pair at a time across all tests, guarded by `~/.bstack/shadow/lock`.
+- Shadow command: `claude --session-id <id> --plugin-dir <plugin> --add-dir <plugin> --restricted --tools Read,Grep,Glob,Edit,Write --allowedTools Edit,Write --strict-mcp-config --permission-mode dontAsk --append-system-prompt <G-9 text> <prompt>`. The plugin copy is read-only. `--plugin-dir` is required on both sides, because `--restricted` drops the installed plugin. See `docs/probes-release-1.md`.
+- `bstack ab status` reads each side's transcript to decide whether it is done (last assistant message `end_turn` plus 10 s quiet), asking, stalled, or erroring. Paradev's agent badges don't work under `--restricted`.
+- Judged metrics: after `collect`, a fresh reviewer agent that never sees the edit or the key writes `COMPARE.md`. That's one page per pair, listing what is the same and up to 3 cited differences per metric, with no verdict. billy picks X, Y or tie for each metric. The orchestrator gives no read of its own until billy has scored, because pair 2 showed that this anchors him. This replaces the voting-free judge in Review step 1.
+- Not built in this pass: the eval-case gate (step 5 of Starting a test, waiting for envoy's eval cases), spend caps (interactive sessions write no cost line), the fake MCP server (shadows get no MCP servers at all), and computed metrics.
+
 Additional layout:
 ```
 bstack/
