@@ -1,51 +1,73 @@
 # TODOS
 
+Releases 1 and 2 are built and live. Each item below waits on its trigger in "Depends on / blocked by".
+
+## Turn a gripe into an eval case (`bstack gripe promote`)
+- **What:** `bstack gripe promote <id>` writes an eval case under `evals/<skill>/` from a gripe: the skill, its arguments (from `meta.json`), the repo and commit, and one check written from the gripe sentence. Then `bstack ab on` refuses a candidate that fails its skill's cases (the spec's eval gate, step 5 of "Starting a test").
+- **Why:** billy wants checks in place instead of making decisions himself. A gripe that becomes a case means the same misfire can't come back unnoticed.
+- **Pros:** Builds each skill's eval suite out of real failures, not invented ones.
+- **Cons:** The check is written by hand or by an agent at promote time. A vague check passes everything.
+- **Context:** Gripes are local folders as of 2026-11-26 (`~/.bstack/gripes/<id>/`). `claude plugin eval` runs `evals/**/case.yaml`. envoy has no cases yet.
+- **Effort estimate:** human M / CC S
+- **Priority:** P2
+- **Depends on / blocked by:** the first real gripe.
+
+## Spend caps for shadow pairs
+- **What:** A cost cap per side and a cap on total spend per test, as the spec planned (BSTACK_SPEND_CAP).
+- **Why:** Interactive shadows write no cost line, so a runaway pair is only noticed by watching.
+- **Pros:** Unattended pairs become safe to run.
+- **Cons:** It needs cost from transcript usage, priced per model, or a switch back to headless `-p` runs, which do report cost.
+- **Context:** Deferred in the spec's 2026-11-26 amendment. Pair costs so far are small (minutes per side).
+- **Effort estimate:** human S / CC S
+- **Priority:** P3
+- **Depends on / blocked by:** pairs running without billy watching (automatic hooks below).
+
+## Automatic pairs on real invocations (lane C)
+- **What:** The `ab-prompt` and `ab-shadow` hooks from the spec start a pair whenever billy runs a skill that is under test.
+- **Why:** Pairs started by hand depend on billy and the orchestrator remembering to start them.
+- **Pros:** More pairs per month without anyone thinking about it.
+- **Cons:** Pairs then start without billy watching, and his session's repo state has to be snapshotted (the dirty-repo rules in the spec).
+- **Context:** Gate decision d3b deferred this until starting pairs by hand turns out to limit the sample. envoy-slice has 1 pair.
+- **Effort estimate:** human M / CC M
+- **Priority:** P3
+- **Depends on / blocked by:** envoy-slice stalling for lack of pairs.
+
 ## Give keats shadows the conversation before the skill call
 - **What:** Pass the live session's earlier turns into a keats shadow run.
 - **Why:** keats checkin depends on the day's context, which a shadow doesn't have (design doc Open Question 3).
 - **Pros:** Makes keats testable in shadow mode.
-- **Cons:** The transcript can hold a whole day of work data, so the prompt gets large and leaks more into pair folders.
-- **Context:** Deferred by the autoplan CEO review on 2026-11-26 (E4). Envoy goes first and doesn't need this.
+- **Cons:** The transcript can hold a whole day of work data, so the prompt gets large and copies more of it into shadow folders.
+- **Context:** Deferred by the autoplan CEO review on 2026-11-26 (E4). `/harness-ab-test` now works for envoy.
 - **Effort estimate:** human L / CC M
 - **Priority:** P3
-- **Depends on / blocked by:** /harness-ab-test working for envoy.
+- **Depends on / blocked by:** billy wanting to A/B test a keats edit.
 
 ## Plan how gstack skills move into bstack
 - **What:** If billy later decides to replace gstack, decide how a cherry-picked skill replaces the gstack copy without two skills of the same name loading.
-- **Why:** The autoplan gate (uc3b) took gstack replacement out of the bstack plan. Both installed at once would mean name clashes.
+- **Why:** The autoplan gate (uc3b) took gstack replacement out of the bstack plan. Both installed at once would mean name clashes. A `~/.claude/skills` skill beats a plugin skill of the same name (probe R1-3).
 - **Pros:** Lets the replacement happen one skill at a time.
 - **Cons:** gstack updates keep landing in its copies, so cherry-picked skills drift from upstream.
-- **Context:** Found by the autoplan CEO review on 2026-11-26. Out of scope for the first build.
+- **Context:** Found by the autoplan CEO review on 2026-11-26.
 - **Effort estimate:** human M / CC S
-- **Priority:** P2
-- **Depends on / blocked by:** the plugin install from Next Step 3.
+- **Priority:** P3
+- **Depends on / blocked by:** billy deciding to replace gstack.
 
 ## Test CLAUDE.md, output style and hook changes
 - **What:** A way to A/B test changes that act on every turn (CLAUDE.md, plain.md, hooks), not just skills.
 - **Why:** These parts run on every turn, so they would give more samples and probably more effect than one skill (autoplan CEO review, Claude voice C4).
 - **Pros:** Covers the parts of the harness used most.
 - **Cons:** Needs whole-session shadows or replay, which costs much more than a skill shadow.
-- **Context:** v1 of /harness-ab-test covers skills only. Replay of recorded sessions (gate decision d1) is the likely route.
+- **Context:** `/harness-ab-test` covers skills only. Replay of recorded sessions (gate decision d1) is the likely route.
 - **Effort estimate:** human L / CC M
-- **Priority:** P2
-- **Depends on / blocked by:** the first envoy test, and the replay decision.
+- **Priority:** P3
+- **Depends on / blocked by:** envoy-slice reaching a verdict, and the replay decision.
 
-## Shadow runs for repos with uncommitted changes
-- **What:** An opt-in `--dirty=stash` mode that copies uncommitted changes into the shadow's worktree with `git stash create`.
-- **Why:** Pairs from a dirty repo are skipped today, which loses some of the scarce envoy runs.
-- **Pros:** More usable pairs per month.
-- **Cons:** The live and shadow starting states can still differ in ignored files.
-- **Context:** Raised by the autoplan DX review on 2026-11-26. The default stays "skip".
+## Codex reads stale copies of the moved skills
+- **What:** Decide where Codex gets keats, envoy and the other moved skills: keep the `~/.agents/skills` copies in step with bstack, or retire them for Codex.
+- **Why:** The cutover copied the 8 personal skills into bstack. Codex still reads `~/.agents/skills`, so the two copies drift apart with every bstack edit.
+- **Pros:** One source of truth per skill.
+- **Cons:** Codex may need different wording, and bstack is a Claude Code plugin.
+- **Context:** Noted at the release 1 install, 2026-11-26.
 - **Effort estimate:** human S / CC S
 - **Priority:** P3
-- **Depends on / blocked by:** the hook and close routine (Next Step 4).
-
-## Live view of shadow pairs
-- **What:** The release 2 supervisor assigns X/Y at launch, writes each side's `--output-format stream-json --verbose` to `stream-X.jsonl`/`stream-Y.jsonl`, and the orchestrating agent watches them with Monitor for stalls, errors and finish. `bin/bstack-watch <pair dir>` shows both sides in one terminal; `--blind` shows counts only.
-- **Why:** billy wants to watch shadows work. Headless `-p` runs have no screen.
-- **Pros:** Stalls show up within minutes instead of at the timeout.
-- **Cons:** The full view shows behavior that can give away which side is which. It writes `unblinded` in the pair dir, and review must report that pair as not blind.
-- **Context:** Tried on 2026-11-26 in `~/Projects/experiments/bstack-ab-pair-1/run_pair.sh` (headless, stream files) and `~/Projects/experiments/bstack-watch-demo/run_panes.sh` (interactive `claude --session-id <id>` per side in a Paradev tab, X left and Y right). billy prefers the panes: they show the real Claude UI. Pair 2 (`~/Projects/experiments/bstack-ab-pair-2/`) ran this way end to end with `--allowedTools Edit,Write`, the plugin copy read-only under `--add-dir`, and fixed shadow folders. Paradev's agent-state badges stay at `starting` under `--restricted`, because they come from notify hooks in user settings, so done-detection reads the transcript (last assistant message `end_turn` plus 10 s quiet).
-- **Effort estimate:** human S / CC S
-- **Priority:** P2
-- **Depends on / blocked by:** `bin/bstack-shadow-run` (release 2 lane B).
+- **Depends on / blocked by:** billy using one of those skills from Codex.
