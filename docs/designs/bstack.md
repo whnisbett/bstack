@@ -31,6 +31,7 @@ gstack stays installed and pinned (gate decision uc3b). Team skills stay in `bil
 2. Live `~/.claude` installs only from a tag of bstack main.
 3. A/B tests run two identical restricted shadows per real invocation: A loads a sanitized copy of the live tag pinned when the test starts, B a sanitized copy of the candidate. billy's real session only supplies the input and is never compared (uc1b).
 4. External writes are blocked in shadows and recorded as structured intended actions; local file edits inside the shadow's own copy are allowed and graded as a diff.
+5. Automated tests gate, real usage decides. Eval cases and regression cases built from gripes must pass before a candidate can be tested, and they catch regressions. The keep-or-revert verdict comes only from shadow pairs on real invocations, never from automated tests alone.
 
 ## Release 1: safe editing
 
@@ -49,7 +50,7 @@ bstack/
 
 Release 1 probes, run by hand before the first install (G-1):
 - R1-1. `claude plugin tag`, `claude plugin validate`, `claude plugin marketplace add <path>` and `claude plugin install` exist and exit 0 on a toy plugin.
-- R1-2. Whether installing from a local-path marketplace copies the plugin into `~/.claude/plugins/cache/` or points at the path. This decides whether removing an old live folder breaks the installed plugin.
+- R1-2. Whether installing from a local-path marketplace copies the plugin into `~/.claude/plugins/cache/` or points at the path, and whether an unchanged `version` in `plugin.json` makes a reinstall keep serving the old cached copy. This decides whether removing an old live folder breaks the installed plugin.
 - R1-3. With a plugin skill named `envoy` installed, which wins over a `~/.claude/skills/envoy` symlink, and whether `/envoy` and keats's `/envoy BILLY-NN` still resolve.
 - R1-4. The exact files that record plugins and marketplaces (expected `~/.claude/plugins/installed_plugins.json`, `known_marketplaces.json` and the cache folder), which install.sh backs up.
 - R1-5. Whether a plugin can carry CLAUDE.md or settings.json.
@@ -63,11 +64,14 @@ Cutover, once, before the first real install (G-2):
 1. Takes `~/.bstack/install.lock` (atomic `mkdir`); a second install exits with BSTACK_INSTALL_LOCKED.
 2. With no argument, refuses when main has uncommitted changes, then tags main's HEAD `live-YYYYMMDD-<sha7>` and prints the SHA.
 3. Runs `claude plugin validate` on the tag. Fails when a hook command appears in both `home/settings.json` and `hooks/hooks.json`.
-4. Stages everything first: `git archive <tag> | tar -x -C ~/.bstack/staging/<tag>`, then `chmod -R a-w`. No git worktree, so the IDE can't open it as a checkout and dev-repo `git gc` or `prune` can't touch it.
+4. Stages everything first: `git archive <tag> | tar -x -C ~/.bstack/staging/<tag>`, writes the tag name into the staged `plugin.json` `version` field (so Claude Code sees every install as a new version), then `chmod -R a-w`. No git worktree, so the IDE can't open it as a checkout and dev-repo `git gc` or `prune` can't touch it.
 5. Backs up `~/.claude/CLAUDE.md`, `~/.claude/settings.json` and the R1-4 files to `~/.bstack/backup/<timestamp>/` (mode 700), copying symlinks as links and recording their targets.
 6. Applies in this order, writing a step marker after each: move staging to `~/.bstack/live/<tag>`, register the marketplace, install the plugin, write home files through `*.tmp` and rename, write `CURRENT`.
 7. On failure at any step, or on the next run after a crash (step marker present), restores from the backup and exits non-zero with a code. `--rollback` restores the last backup; with no backup it exits with BSTACK_NO_BACKUP. `--dry-run` prints the diff and changes nothing.
 8. Keeps any live tag that a running A/B test pins, plus the last 3; removes older ones. Backups are deleted after 30 days.
+9. Appends one CHANGELOG.md entry per install: the tag, the date and the `git log --oneline` subjects since the previous live tag, so "what changed since the version I liked" has a one-line answer.
+
+Versioning is the tag. There is no semver and no per-skill version number; billy is the only user, and per-skill numbers would be a hand-synced list. `CURRENT`, the session files, A/B manifests and the changelog all refer to the tag name.
 
 A session that starts during an install may see a mixed state for a few seconds. That is accepted; install.sh prints "restart open sessions to pick up <tag>".
 
@@ -85,13 +89,25 @@ bstack/
   shadow-mcp.json                    # read-only MCP servers for shadows
   metrics/banned_words               # example computed metric
   skills/harness-ab-test/SKILL.md    # /harness-ab-test <verb>, maps 1:1 to bin/bstack ab <verb>
-  evals/envoy/                       # 3 eval cases that need no write tools
+  evals/envoy/                       # 3 eval cases that need no write tools, plus cases promoted from gripes
+  gripes/<id>.md                     # committed gripe summaries (no work data)
   experiments/<name>/summary.json    # exported by review --final (schema below)
 ~/.bstack/                           # mode 700
   experiments/<name>/                # experiment.json, scores.jsonl, A/, B/, metrics/, pairs/, admit.lock
   sessions/<session id>.json         # prompt_seq, written by ab-prompt
   hook.log                           # one JSON line per hook run
+  gripes/<id>/                       # gripe context: transcript slice, meta.json
 ```
+
+### Gripes
+
+`bstack gripe "<what went wrong, or what I expected>"` (and `/harness-gripe`) records a moment where the harness misbehaved, in about one line of typing. It works in release 1 too, since it needs no A/B code.
+
+- The script collects everything checkable: session id, transcript path, the last few turns, installed tag, the last skill invoked and its arguments, cwd, repo and git HEAD. billy writes only the one sentence.
+- The transcript slice and context stay in `~/.bstack/gripes/<id>/` (mode 700). The repo gets `gripes/<id>.md` with the sentence, skill, tag and date, and no work data.
+- `bstack gripes` lists open gripes, oldest first; `ab-status` adds one line at SessionStart when any are older than 7 days, so they don't pile up unread.
+- A gripe can be promoted with `bstack gripe promote <id>`, which turns its skill, arguments, repo and commit into an eval case under `evals/<skill>/`. The fix for that gripe then has to pass its case before `on` will start an A/B test, and the A/B test decides whether the fix is better.
+- `bstack gripe close <id> --by <tag or experiment>` closes it.
 
 ### Starting a test
 
