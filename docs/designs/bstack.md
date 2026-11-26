@@ -41,12 +41,15 @@ bstack/
   .claude-plugin/plugin.json
   .claude-plugin/marketplace.json
   skills/<personal skills>/
+  skills/bstack/SKILL.md             # /bstack router: picks the bstack skill or command for a request
   hooks/hooks.json + scripts         # comment-guard, infra-guard, todo-seed, chezmoi-drift
   output-styles/plain.md
   home/CLAUDE.md, home/settings.json # no hook appears in both home/settings.json and hooks.json
   install.sh
   CHANGELOG.md
 ```
+
+Invocation. Plugin skills are namespaced, so bstack's skills appear as `/bstack:envoy`, `/bstack:keats`, `/bstack:harness-ab-test` and so on. `/bstack` alone runs the router skill, which works like gstack's `gstack` skill: it reads the request ("gripe about this", "start an A/B test on envoy", "what tag is live", "roll back") and runs the matching skill or `bin/bstack` command. Whether short names like `/envoy` still resolve is probe R1-3; if they don't, keats's dispatch line changes to `/bstack:envoy`.
 
 Release 1 probes, run by hand before the first install (G-1):
 - R1-1. `claude plugin tag`, `claude plugin validate`, `claude plugin marketplace add <path>` and `claude plugin install` exist and exit 0 on a toy plugin.
