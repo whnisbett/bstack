@@ -71,3 +71,23 @@ Releases 1 and 2 are built and live. Each item below waits on its trigger in "De
 - **Effort estimate:** human S / CC S
 - **Priority:** P3
 - **Depends on / blocked by:** billy using one of those skills from Codex.
+
+## Nightly fuzz-and-review run on main
+- **What:** A scheduled run on main that fuzzes `bin/bstack` with fresh seeds, runs `tests/sandbox.sh`, and sends bstack's `/interrogate` at the day's merged diff. It writes a short report for keats morning.
+- **Why:** Once agents merge in parallel, two PRs that each passed can break together, and fixed-seed fuzz only covers known inputs.
+- **Pros:** Catches problems after merge without slowing each PR.
+- **Cons:** Tokens every night, and it finds problems after they land.
+- **Context:** Deferred by the /autoplan CEO review on 2026-11-26 (design `docs/designs/ci-gate.md`, decision E2). Comes from debate design D3's verifier idea.
+- **Effort estimate:** human M / CC S
+- **Priority:** P3
+- **Depends on / blocked by:** `bstack-merge` running and agents merging more than one PR a day.
+
+## `bstack ci init`: copy the CI setup into another repo
+- **What:** A command that copies `bin/check`, `bin/bstack-merge`, `.githooks/`, `check.yml`, `.bstack/tiers` and the hook entries into another personal repo (origin under `whnisbett/`), with per-language checks.
+- **Why:** billy wants the same hands-off CI in his other repos.
+- **Pros:** One setup reused everywhere.
+- **Cons:** Copied files drift with no update path, and one repo's 10 PRs don't prove the template.
+- **Context:** Deferred at the /autoplan gate on 2026-11-26 (uc3b). Design in `docs/designs/ci-gate.md`.
+- **Effort estimate:** human M / CC S
+- **Priority:** P3
+- **Depends on / blocked by:** a second repo that wants this setup.
