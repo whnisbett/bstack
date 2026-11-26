@@ -860,11 +860,11 @@ def cmd_gripe_new(a):
     rows = [step_row(i, r) for i, r in enumerate(collapse(window), start=1)]
     head_rows = ["", "## Trace", "", "| # | step | where | result |", "|---|---|---|---|"]
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
-    draft = os.path.join(GRIPES, f"draft-{stamp}")
+    draft = os.path.join(GRIPES, f"draft-{stamp}-{session[:8]}")
     os.makedirs(draft)
     os.chmod(GRIPES, 0o700)
     main_body = "\n".join(body + head_rows)
-    footer = ["", "Raw context (transcript, subagents, skill arguments) is kept locally under `~/.bstack/gripes/<issue>/`. Trace fields are allowlisted: no message text, tool output or arguments."]
+    footer = ["", "Raw context (full transcript, subagent transcripts, skill arguments) is at `~/.bstack/gripes/<this issue number>/raw/` on billy's laptop, the only machine bstack runs on. This issue holds allowlisted fields only: no message text, tool output or arguments."]
     chunks, cur, room = [], [], BODY_LIMIT - len(main_body) - len("\n".join(footer))
     for r in rows:
         if cur and sum(len(x) + 1 for x in cur) + len(r) > room:
@@ -899,34 +899,65 @@ def gh(args):
     return r.stdout
 
 
-def cmd_gripe_post(a):
-    draft = a.draft
-    if not os.path.isfile(os.path.join(draft, "issue.md")) or not os.path.basename(draft).startswith("draft-"):
-        fail("BSTACK_NO_DRAFT", f"{draft} is not a gripe draft", fix="bstack gripe new \"<sentence>\" makes one")
-    meta = read_json(os.path.join(draft, "meta.json"))
-    gh(["label", "create", "gripe", "--repo", GRIPE_REPO, "--color", "B60205", "--description", "harness misfire", "--force"])
-    url = gh(["issue", "create", "--repo", GRIPE_REPO, "--label", "gripe", "--title", meta["title"], "--body-file", os.path.join(draft, "issue.md")]).strip().splitlines()[-1]
-    number = url.rstrip("/").rsplit("/", 1)[-1]
-    for c in sorted(x for x in os.listdir(draft) if x.startswith("comment-")):
-        gh(["issue", "comment", number, "--repo", GRIPE_REPO, "--body-file", os.path.join(draft, c)])
+def copy_raw(draft, meta):
     raw = os.path.join(draft, "raw")
-    os.makedirs(raw)
+    if os.path.isdir(raw):
+        return
+    tmp = raw + ".tmp"
+    if os.path.isdir(tmp):
+        shutil.rmtree(tmp)
+    os.makedirs(tmp)
     t = meta["transcript"]
     if os.path.exists(t):
-        shutil.copy2(t, raw)
+        shutil.copy2(t, tmp)
         sub = os.path.join(os.path.dirname(t), meta["session"], "subagents")
         if os.path.isdir(sub):
-            shutil.copytree(sub, os.path.join(raw, "subagents"))
-    meta["issue"], meta["url"], meta["posted"] = int(number), url, now()
+            shutil.copytree(sub, os.path.join(tmp, "subagents"))
+    os.rename(tmp, raw)
+
+
+def find_posted(gid):
+    marker = f"<!-- bstack-gripe:{gid} -->"
+    for issue in json.loads(gh(["issue", "list", "--repo", GRIPE_REPO, "--label", "gripe", "--state", "all", "--limit", "100", "--json", "number,url,body"]) or "[]"):
+        if marker in (issue.get("body") or ""):
+            return issue["url"]
+    return None
+
+
+def cmd_gripe_post(a):
+    draft = a.draft.rstrip("/")
+    gid = os.path.basename(draft)
+    if not os.path.isfile(os.path.join(draft, "issue.md")) or not gid.startswith("draft-"):
+        fail("BSTACK_NO_DRAFT", f"{draft} is not a gripe draft", fix="bstack gripe new \"<sentence>\" makes one")
+    meta_path = os.path.join(draft, "meta.json")
+    meta = read_json(meta_path)
+    copy_raw(draft, meta)
+    url = meta.get("url") or (find_posted(gid) if meta.get("posting") else None)
+    if not url:
+        meta["posting"] = now()
+        write_json(meta_path, meta)
+        body = os.path.join(draft, "issue-final.md")
+        with open(body, "w", encoding="utf-8") as f:
+            f.write(open(os.path.join(draft, "issue.md"), encoding="utf-8").read() + f"\n<!-- bstack-gripe:{gid} -->\n")
+        gh(["label", "create", "gripe", "--repo", GRIPE_REPO, "--color", "B60205", "--description", "harness misfire", "--force"])
+        url = gh(["issue", "create", "--repo", GRIPE_REPO, "--label", "gripe", "--title", meta["title"], "--body-file", body]).strip().splitlines()[-1]
+    meta["url"] = url
+    number = url.rstrip("/").rsplit("/", 1)[-1]
+    meta["issue"] = int(number)
+    write_json(meta_path, meta)
+    done = set(meta.get("comments_posted", []))
+    for c in sorted(x for x in os.listdir(draft) if x.startswith("comment-")):
+        if c in done:
+            continue
+        gh(["issue", "comment", number, "--repo", GRIPE_REPO, "--body-file", os.path.join(draft, c)])
+        done.add(c)
+        meta["comments_posted"] = sorted(done)
+        write_json(meta_path, meta)
+    meta["posted"] = meta.get("posted") or now()
+    write_json(meta_path, meta)
     dest = os.path.join(GRIPES, number)
-    archive_root = os.environ.get("BSTACK_GRIPE_ARCHIVE")
-    if archive_root:
-        meta["archive"] = os.path.join(archive_root, number)
-    write_json(os.path.join(draft, "meta.json"), meta)
     os.rename(draft, dest)
-    if archive_root:
-        shutil.copytree(dest, meta["archive"])
-    print(f"posted {url}\nraw context: {dest}" + (f"\narchived: {meta['archive']}" if archive_root else ""))
+    print(f"posted {url}\nraw context: {dest}/raw")
 
 
 def cmd_gripe_list(a):

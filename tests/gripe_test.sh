@@ -26,7 +26,16 @@ TR=$T/ch/projects/p/s1.jsonl
 cat > "$BSTACK_GH" <<EOF
 #!/usr/bin/env bash
 echo "\$*" >> $T/gh.log
-[ "\$1 \$2" = "issue create" ] && echo "https://github.com/whnisbett/bstack/issues/7"
+if [ "\$1 \$2" = "issue create" ]; then
+  body=\$(printf '%s\n' "\$@" | grep -A1 -- '--body-file' | tail -1)
+  [ -d "\$(dirname "\$body")/raw" ] || { echo "raw missing at create" >&2; exit 1; }
+  cp "\$body" $T/last-body.md
+  echo "https://github.com/whnisbett/bstack/issues/7"
+fi
+if [ "\$1 \$2" = "issue comment" ] && [ -f $T/fail-comment ]; then rm $T/fail-comment; echo "boom" >&2; exit 1; fi
+if [ "\$1 \$2" = "issue list" ]; then
+  if [ -f $T/last-body.md ]; then jq -Rs '[{number: 7, url: "https://github.com/whnisbett/bstack/issues/7", body: .}]' $T/last-body.md; else echo '[]'; fi
+fi
 exit 0
 EOF
 chmod +x "$BSTACK_GH"
@@ -45,6 +54,22 @@ check "system reminders are not counted as prompts" "! grep -q REMINDER $I"
 "$B" gripe post "$D" >/dev/null 2>&1; rc=$?
 check "post creates the label and the issue on whnisbett/bstack" "[ $rc = 0 ] && grep -q 'label create gripe --repo whnisbett/bstack' $T/gh.log && grep -q 'issue create --repo whnisbett/bstack --label gripe' $T/gh.log"
 check "post moves the draft to gripes/<issue> with the raw transcript and subagents" "[ -f $T/bh/gripes/7/raw/s1.jsonl ] && [ -f $T/bh/gripes/7/raw/subagents/agent-1.jsonl ] && [ ! -d $D ] && jq -e '.issue == 7' $T/bh/gripes/7/meta.json >/dev/null"
+check "the issue carries the marker and says where the raw context is" "grep -q 'bstack-gripe:draft-' $T/last-body.md && grep -q 'gripes/<this issue number>/raw/' $T/last-body.md"
+check "draft ids carry the session prefix" "echo $D | grep -q 'draft-[0-9-]*-s1$'"
+rm -rf "$T/bh/gripes/7" "$T/last-body.md"; : > $T/gh.log
+out=$(BSTACK_GRIPE_LIMIT=900 "$B" gripe new "comment crash" --transcript "$TR" 2>&1); D3=$(echo "$out" | head -1)
+touch $T/fail-comment
+"$B" gripe post "$D3" >/dev/null 2>&1; rc1=$?
+"$B" gripe post "$D3" >/dev/null 2>&1; rc2=$?
+check "a failure after the issue exists leaves the draft, and the retry finishes without a second issue" "[ $rc1 != 0 ] && [ $rc2 = 0 ] && [ \$(grep -c 'issue create' $T/gh.log) = 1 ] && [ -d $T/bh/gripes/7/raw ]"
+n_posts=$(grep -c 'issue comment' $T/gh.log); n_files=$(ls $T/bh/gripes/7/comment-*.md | wc -l | tr -d ' ')
+check "a retry posts each comment once (one failed try plus one per file)" "[ $n_posts = $((n_files + 1)) ]"
+rm -rf "$T/bh/gripes/7"; : > $T/gh.log
+out=$("$B" gripe new "crash before url saved" --transcript "$TR" 2>&1); D4=$(echo "$out" | head -1)
+G4=$(basename "$D4"); mkdir -p "$D4/raw"; cp "$D4/issue.md" "$T/last-body.md"; echo "<!-- bstack-gripe:$G4 -->" >> "$T/last-body.md"
+jq '.posting = "2026-11-26T00:00:00Z"' "$D4/meta.json" > "$D4/m" && mv "$D4/m" "$D4/meta.json"
+"$B" gripe post "$D4" >/dev/null 2>&1
+check "a crash between create and saving the url is found by the marker, not posted twice" "! grep -q 'issue create' $T/gh.log && grep -q 'issue list' $T/gh.log && [ -d $T/bh/gripes/7 ]"
 
 out=$(BSTACK_GRIPE_LIMIT=900 "$B" gripe new "long one" --transcript "$TR" 2>&1)
 D2=$(echo "$out" | head -1)
