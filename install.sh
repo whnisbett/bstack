@@ -86,7 +86,8 @@ make_writable_rm() {
 }
 
 backup() {
-  local d=$BH/backup/$(date +%Y%m%d-%H%M%S)-$$
+  local d
+  d=$BH/backup/$(date +%Y%m%d-%H%M%S)-$$
   mkdir -p "$d/plugins"
   chmod 700 "$BH/backup" "$d"
   : >"$d/absent"
@@ -331,9 +332,11 @@ prune() {
   keep=$( (
     echo "$TAG"
     echo "$PREV"
-    ls -1t "$LIVE" | grep '^live-' | head -3
+    ls -1td "$LIVE"/live-* 2>/dev/null | head -3 | xargs -n1 basename
   ) | sort -u)
-  for t in $(ls -1 "$LIVE" | grep '^live-'); do
+  for t in "$LIVE"/live-*; do
+    [ -e "$t" ] || continue
+    t=${t##*/}
     echo "$keep" | grep -qx "$t" || {
       make_writable_rm "$LIVE/$t"
       log "removed old live tag $t"

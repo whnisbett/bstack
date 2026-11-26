@@ -1,0 +1,3 @@
+# Tests capture output into variables that check "..." strings read later through eval,
+# which shellcheck can't see.
+disable=SC2034

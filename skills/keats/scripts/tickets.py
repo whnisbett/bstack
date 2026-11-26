@@ -4,7 +4,9 @@ python3 tickets.py note BILLY-NN "YYYY-MM-DD billy: text"
 python3 tickets.py done BILLY-NN "YYYY-MM-DD keats: evidence"   (also drops mode labels)
 """
 
-import json, subprocess, sys
+import json
+import subprocess
+import sys
 
 S = "/Users/billy/.paradev/bin/superset"
 DONE = "de1a6663-ac76-4f37-bf00-3bf3e8fb3097"
@@ -24,7 +26,7 @@ d = run(["get", slug])
 assert d.get("description") is not None and d.get("labels") is not None
 args = ["update", slug, "--description", d["description"] + "\n\n" + note]
 if op == "done":
-    args += ["--status-id", DONE, "--labels", ",".join(l for l in d["labels"] if l not in MODES)]
+    args += ["--status-id", DONE, "--labels", ",".join(label for label in d["labels"] if label not in MODES)]
 run(args)
 r = run(["get", slug])
 print(slug, r["statusId"] == DONE, r["labels"], len(r["description"]) > len(d["description"]))

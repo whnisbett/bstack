@@ -1,0 +1,569 @@
+#!/usr/bin/env python3
+"""bin/check: the one lint and test runner for bstack.
+
+  bin/check --fast              lint the staged snapshot (what the commit will contain)
+  bin/check --fast FILE...      lint those working-tree files
+  bin/check --full              lint every tracked file, then run tests/*.sh
+  bin/check --commit-msg FILE   prose check on a commit message
+  bin/check --setup             install the pinned tools into ~/.bstack/tools
+  bin/check --doctor            show wanted and found tool versions
+
+Exit codes: 0 clean, 1 findings, 2 usage, 3 a tool is missing or at the wrong version.
+Rules live in .bstack/tool-versions, .bstack/prose-allow, .bstack/skill-baseline and
+output-styles/plain.md. Guide: docs/ci.md.
+Test overrides: BSTACK_TOOLS_DIR (tool install dir), BSTACK_PLATFORM (darwin-arm64 | linux-amd64).
+"""
+
+import argparse
+import hashlib
+import io
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+GUIDE = "docs/ci.md"
+WIDENING_FILES = {".bstack/tool-versions", ".bstack/prose-allow", ".bstack/skill-baseline", "output-styles/plain.md"}
+CONFIG_FILES = [".editorconfig", "ruff.toml", "pyproject.toml", ".shellcheckrc", "tests/.shellcheckrc"]
+PROSE_ROOTS = ("skills/", "docs/")
+PROSE_FILES = {"home/CLAUDE.md", "README.md"}
+TEST_TIMEOUT_S = 600
+MAX_PRINTED = 50
+
+
+class Finding:
+    def __init__(self, path, line, check, msg):
+        self.path, self.line, self.check, self.msg = path, line, check, msg
+
+    def __str__(self):
+        loc = f"{self.path}:{self.line}" if self.line else self.path
+        return f"{loc}: {self.check}: {self.msg}"
+
+
+def die(code, what, fix, exit_code, retry="safe after the fix"):
+    print(f"{code}: {what}", file=sys.stderr)
+    print(f"retry: {retry}", file=sys.stderr)
+    print("log: none (output above)", file=sys.stderr)
+    print(f"fix: {fix} (see {GUIDE}#{code.lower()})", file=sys.stderr)
+    sys.exit(exit_code)
+
+
+def repo_root():
+    out = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    if out.returncode != 0:
+        die("BSTACK_CHECK_NOT_A_REPO", "bin/check must run inside a git checkout", "cd into the bstack checkout", 2)
+    return Path(out.stdout.strip())
+
+
+def git(root, *args, text=True):
+    return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=text, check=True).stdout
+
+
+def current_platform():
+    override = os.environ.get("BSTACK_PLATFORM")
+    if override:
+        return override
+    system = platform.system().lower()
+    machine = platform.machine().lower()
+    arch = "arm64" if machine in ("arm64", "aarch64") else "amd64"
+    return f"{system}-{arch}"
+
+
+def load_pins(root):
+    pins = {}
+    for raw in (root / ".bstack/tool-versions").read_text().splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        parts = line.split()
+        name, version, source = parts[0], parts[1], parts[2]
+        pin = pins.setdefault(name, {"version": version, "source": source, "releases": {}})
+        if source == "release":
+            plat, sha, url, member = parts[3], parts[4], parts[5], parts[6]
+            pin["releases"][plat] = {"sha256": sha, "url": url, "member": member}
+    return pins
+
+
+def tools_dir():
+    return Path(os.environ.get("BSTACK_TOOLS_DIR", Path.home() / ".bstack/tools"))
+
+
+def tool_path(name, pin):
+    if pin["source"] == "release":
+        candidate = tools_dir() / f"{name}-{pin['version']}" / name
+        if candidate.exists():
+            return str(candidate)
+    if pin["source"] == "pip":
+        candidate = tools_dir() / f"{name}-{pin['version']}" / "bin" / name
+        if candidate.exists():
+            return str(candidate)
+    return shutil.which(name)
+
+
+VERSION_ARGS = {
+    "shellcheck": ["--version"],
+    "shfmt": ["--version"],
+    "gitleaks": ["version"],
+    "ruff": ["--version"],
+    "jq": ["--version"],
+    "python3": ["--version"],
+}
+
+
+def found_version(path, name):
+    try:
+        out = subprocess.run([path, *VERSION_ARGS[name]], capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    match = re.search(r"(\d+\.\d+(?:\.\d+)?)", out.stdout + out.stderr)
+    return match.group(1) if match else None
+
+
+def version_ok(name, wanted, found):
+    if found is None:
+        return False
+    if name == "python3":
+        return tuple(map(int, found.split(".")[:2])) >= tuple(map(int, wanted.split(".")[:2]))
+    return found == wanted
+
+
+def resolve_tools(root, strict):
+    """Return {name: path}; a missing or wrong tool is fatal when strict, else a warning and skipped."""
+    pins = load_pins(root)
+    resolved, problems = {}, []
+    for name, pin in pins.items():
+        path = tool_path(name, pin)
+        found = found_version(path, name) if path else None
+        if path and version_ok(name, pin["version"], found):
+            resolved[name] = path
+            continue
+        problems.append(f"{name}: wanted {pin['version']}, found {found or 'nothing'}")
+        if not strict and path:
+            resolved[name] = path
+    if problems:
+        if strict:
+            for p in problems:
+                print(p, file=sys.stderr)
+            die(
+                "BSTACK_CHECK_TOOL",
+                f"{len(problems)} tool(s) missing or at the wrong version",
+                "run bin/check --setup, then bin/check --doctor",
+                3,
+            )
+        for p in problems:
+            print(f"warning: {p} (bin/check --setup fixes this; --full refuses it)", file=sys.stderr)
+    return resolved
+
+
+def setup(root):
+    pins = load_pins(root)
+    plat = current_platform()
+    for name, pin in pins.items():
+        dest = tools_dir() / f"{name}-{pin['version']}"
+        if pin["source"] == "release":
+            rel = pin["releases"].get(plat)
+            if rel is None:
+                die(
+                    "BSTACK_CHECK_TOOL", f"no pinned {name} release for {plat}", "add a row to .bstack/tool-versions", 3
+                )
+            target = dest / name
+            if target.exists():
+                print(f"{name} {pin['version']}: already installed at {target}")
+                continue
+            print(f"{name} {pin['version']}: downloading {rel['url']}")
+            data = urllib.request.urlopen(rel["url"], timeout=120).read()
+            digest = hashlib.sha256(data).hexdigest()
+            if digest != rel["sha256"]:
+                die(
+                    "BSTACK_CHECK_TOOL",
+                    f"{name} download sha256 {digest} does not match the pin",
+                    "do not install it; check the release page and .bstack/tool-versions",
+                    3,
+                    retry="unsafe",
+                )
+            dest.mkdir(parents=True, exist_ok=True)
+            if rel["member"] == "-":
+                target.write_bytes(data)
+            else:
+                with tarfile.open(fileobj=io.BytesIO(data)) as tar:
+                    member = tar.getmember(rel["member"])
+                    target.write_bytes(tar.extractfile(member).read())
+            target.chmod(0o755)
+            print(f"{name} {pin['version']}: installed at {target}")
+        elif pin["source"] == "pip":
+            if (dest / "bin" / name).exists():
+                print(f"{name} {pin['version']}: already installed at {dest}")
+                continue
+            subprocess.run(
+                [sys.executable, "-m", "pip", "install", "--quiet", "--target", str(dest), f"{name}=={pin['version']}"],
+                check=True,
+            )
+            print(f"{name} {pin['version']}: installed at {dest}")
+        else:
+            path = shutil.which(name)
+            print(
+                f"{name}: system tool, found {found_version(path, name) if path else 'nothing'} (wanted {pin['version']})"
+            )
+
+
+def doctor(root):
+    pins = load_pins(root)
+    bad = 0
+    print(f"{'tool':<11} {'wanted':<9} {'found':<9} path")
+    for name, pin in pins.items():
+        path = tool_path(name, pin)
+        found = found_version(path, name) if path else None
+        ok = version_ok(name, pin["version"], found)
+        bad += not ok
+        print(f"{name:<11} {pin['version']:<9} {found or '-':<9} {path or 'missing'}{'' if ok else '  <- mismatch'}")
+    return 0 if bad == 0 else 3
+
+
+def staged_paths(root):
+    out = git(root, "diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR")
+    return [p for p in out.split("\0") if p]
+
+
+def tracked_paths(root):
+    out = git(root, "ls-files", "-z")
+    return [p for p in out.split("\0") if p and (root / p).is_file()]
+
+
+def materialize(root, paths, from_index):
+    """Copy the files to check, plus config files, into a temp dir so every tool sees the same bytes."""
+    tmp = Path(tempfile.mkdtemp(prefix="bstack-check-"))
+    for rel in set(paths) | {c for c in CONFIG_FILES if (root / c).exists()}:
+        dest = tmp / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if from_index and rel in paths:
+            dest.write_bytes(git(root, "show", f":{rel}", text=False))
+        else:
+            src = root / rel
+            if src.is_file():
+                shutil.copy2(src, dest)
+    return tmp
+
+
+def read_head(path):
+    try:
+        with open(path, "rb") as fh:
+            return fh.readline(200).decode("utf-8", "replace")
+    except OSError:
+        return ""
+
+
+def classify(base, rel):
+    full = base / rel
+    first = read_head(full)
+    kinds = set()
+    if rel.endswith(".sh") or re.match(r"#!.*\b(ba)?sh\b", first):
+        kinds.add("bash")
+    if rel.endswith(".py") or re.match(r"#!.*python", first):
+        kinds.add("python")
+    if rel.endswith(".json"):
+        kinds.add("json")
+    if rel.endswith("SKILL.md"):
+        kinds.add("skill")
+    if rel.endswith(".md") and (rel.startswith(PROSE_ROOTS) or rel in PROSE_FILES):
+        kinds.add("prose")
+    return kinds
+
+
+def run(cmd, cwd):
+    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+
+
+def check_shellcheck(tool, base, files):
+    if not files:
+        return []
+    out = run([tool, "-f", "gcc", "-S", "warning", *files], base)
+    findings = []
+    for line in out.stdout.splitlines():
+        m = re.match(r"(.+?):(\d+):\d+: (\w+): (.*)", line)
+        if m:
+            findings.append(Finding(m.group(1), m.group(2), "shellcheck", f"{m.group(3)}: {m.group(4)}"))
+    return findings
+
+
+def check_shfmt(tool, base, files):
+    findings = []
+    for f in files:
+        out = run([tool, "-d", f], base)
+        if out.returncode != 0:
+            hunk = re.search(r"^@@ -(\d+)", out.stdout, re.M)
+            findings.append(Finding(f, hunk.group(1) if hunk else "", "shfmt", f"not formatted (run: shfmt -w {f})"))
+    return findings
+
+
+def check_ruff(tool, base, files):
+    if not files:
+        return []
+    findings = []
+    out = run([tool, "check", "--output-format", "concise", "--no-cache", *files], base)
+    for line in out.stdout.splitlines():
+        m = re.match(r"(.+?):(\d+):\d+: (.*)", line)
+        if m:
+            findings.append(Finding(m.group(1), m.group(2), "ruff", m.group(3)))
+    out = run([tool, "format", "--check", "--no-cache", *files], base)
+    for line in out.stdout.splitlines():
+        m = re.match(r"Would reformat: (.+)", line)
+        if m:
+            findings.append(Finding(m.group(1), "", "ruff-format", f"not formatted (run: ruff format {m.group(1)})"))
+    return findings
+
+
+def check_json(tool, base, files):
+    findings = []
+    for f in files:
+        out = run([tool, "empty", f], base)
+        if out.returncode != 0:
+            findings.append(
+                Finding(f, "", "json", out.stderr.strip().splitlines()[-1] if out.stderr.strip() else "invalid JSON")
+            )
+    return findings
+
+
+def frontmatter(text):
+    if not text.startswith("---\n"):
+        return None
+    end = text.find("\n---", 4)
+    if end < 0:
+        return None
+    fields = {}
+    for line in text[4:end].splitlines():
+        m = re.match(r"(\w[\w-]*):\s*(.*)", line)
+        if m:
+            fields[m.group(1)] = m.group(2).strip().strip('"')
+    return fields
+
+
+def load_list(root, rel):
+    path = root / rel
+    if not path.exists():
+        return {}
+    entries = {}
+    for raw in path.read_text().splitlines():
+        line = raw.split("#", 1)[0].rstrip()
+        if line.strip():
+            key, _, why = line.strip().partition(" ")
+            entries[key] = why.strip()
+    return entries
+
+
+def check_skill(root, base, files):
+    baseline = load_list(root, ".bstack/skill-baseline")
+    findings = []
+    for f in files:
+        fields = frontmatter((base / f).read_text())
+        if fields is None:
+            findings.append(Finding(f, 1, "skill", "no YAML frontmatter"))
+            continue
+        for key in ("name", "description"):
+            if not fields.get(key):
+                findings.append(Finding(f, 1, "skill", f"frontmatter has no {key}"))
+        desc = fields.get("description", "")
+        exempt = f in baseline
+        if not exempt and not re.search(r"\b(Use for|Fires on)\b", desc):
+            findings.append(Finding(f, 1, "skill", 'description needs a trigger phrase ("Use for:" or "Fires on")'))
+        if not exempt and "NOT for" not in desc:
+            findings.append(Finding(f, 1, "skill", 'description needs a "NOT for" exclusion'))
+    return findings
+
+
+def banned_words(root):
+    plain = (root / "output-styles/plain.md").read_text()
+    m = re.search(r"^- Words: (.*)$", plain, re.M)
+    words = re.sub(r"\([^)]*\)", "", m.group(1)).rstrip(".").split(",") if m else []
+    allow = load_list(root, ".bstack/prose-allow")
+    return [w.strip().lower() for w in words if w.strip() and w.strip().lower() not in allow]
+
+
+def prose_findings(path_label, text, words):
+    if not words:
+        return []
+    pattern = re.compile(r"\b(" + "|".join(re.escape(w) for w in words) + r")\w{0,3}\b", re.I)
+    findings, in_fence = [], False
+    for n, line in enumerate(text.splitlines(), 1):
+        if line.lstrip().startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        visible = re.sub(r"`[^`]*`", "", line)
+        visible = re.sub(r'"[^"]*"', "", visible)
+        for m in pattern.finditer(visible):
+            findings.append(Finding(path_label, n, "prose", f'banned word "{m.group(0)}" (output-styles/plain.md)'))
+    return findings
+
+
+def check_prose(root, base, files):
+    words = banned_words(root)
+    findings = []
+    for f in files:
+        findings += prose_findings(f, (base / f).read_text(errors="replace"), words)
+    return findings
+
+
+def check_gitleaks(tool, base):
+    report = base / ".gitleaks-report.json"
+    out = run(
+        [
+            tool,
+            "dir",
+            ".",
+            "--redact",
+            "--no-banner",
+            "--report-format",
+            "json",
+            "--report-path",
+            str(report),
+            "--exit-code",
+            "1",
+        ],
+        base,
+    )
+    findings = []
+    if out.returncode == 1 and report.exists():
+        import json
+
+        for leak in json.loads(report.read_text() or "[]"):
+            findings.append(
+                Finding(
+                    leak.get("File", "?"),
+                    leak.get("StartLine", ""),
+                    "gitleaks",
+                    f"possible secret ({leak.get('RuleID', 'rule')}), value redacted",
+                )
+            )
+    elif out.returncode not in (0, 1):
+        findings.append(Finding(".", "", "gitleaks", f"gitleaks failed: {out.stderr.strip()[:200]}"))
+    return findings
+
+
+def run_tests(root):
+    quarantine = load_list(root, "tests/quarantine.txt")
+    findings = []
+    for test in sorted((root / "tests").glob("*.sh")):
+        rel = str(test.relative_to(root))
+        if rel in quarantine:
+            print(f"skipped (quarantined): {rel}: {quarantine[rel]}", file=sys.stderr)
+            continue
+        start = time.monotonic()
+        try:
+            out = subprocess.run(["bash", rel], cwd=root, capture_output=True, text=True, timeout=TEST_TIMEOUT_S)
+            code, tail = out.returncode, (out.stdout + out.stderr).strip().splitlines()[-5:]
+        except subprocess.TimeoutExpired:
+            code, tail = 124, [f"timed out after {TEST_TIMEOUT_S}s"]
+        took = time.monotonic() - start
+        print(f"test {rel}: {'ok' if code == 0 else 'FAILED'} ({took:.1f}s)", file=sys.stderr)
+        if code != 0:
+            findings.append(
+                Finding(
+                    rel,
+                    "",
+                    "test",
+                    f"exit {code}: "
+                    + " | ".join(tail)
+                    + " (if this test is flaky, ask billy to add it to tests/quarantine.txt)",
+                )
+            )
+    return findings
+
+
+def lint(root, base, paths, tools):
+    groups = {"bash": [], "python": [], "json": [], "skill": [], "prose": []}
+    for rel in paths:
+        for kind in classify(base, rel):
+            groups[kind].append(rel)
+    findings = []
+    if "shellcheck" in tools:
+        findings += check_shellcheck(tools["shellcheck"], base, groups["bash"])
+    if "shfmt" in tools:
+        findings += check_shfmt(tools["shfmt"], base, groups["bash"])
+    if "ruff" in tools:
+        findings += check_ruff(tools["ruff"], base, groups["python"])
+    if "jq" in tools:
+        findings += check_json(tools["jq"], base, groups["json"])
+    findings += check_skill(root, base, groups["skill"])
+    findings += check_prose(root, base, groups["prose"])
+    if "gitleaks" in tools:
+        findings += check_gitleaks(tools["gitleaks"], base)
+    return findings
+
+
+def report(findings, mode):
+    for f in findings[:MAX_PRINTED]:
+        print(f)
+    if len(findings) > MAX_PRINTED:
+        print(f"... and {len(findings) - MAX_PRINTED} more")
+    if findings:
+        die(
+            "BSTACK_CHECK_FAILED",
+            f"{len(findings)} finding(s) in {mode} check",
+            "fix each line above, then rerun the same bin/check command",
+            1,
+        )
+    print(f"bin/check {mode}: clean")
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="bin/check", description=__doc__.split("\n\n")[0])
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--fast", action="store_true")
+    mode.add_argument("--full", action="store_true")
+    mode.add_argument("--commit-msg", metavar="FILE")
+    mode.add_argument("--setup", action="store_true")
+    mode.add_argument("--doctor", action="store_true")
+    parser.add_argument("files", nargs="*")
+    args = parser.parse_args()
+    root = repo_root()
+
+    if args.setup:
+        setup(root)
+        return 0
+    if args.doctor:
+        return doctor(root)
+    if args.commit_msg:
+        text = "\n".join(line for line in Path(args.commit_msg).read_text().splitlines() if not line.startswith("#"))
+        report(prose_findings("commit message", text, banned_words(root)), "commit-msg")
+        return 0
+
+    if args.full:
+        tools = resolve_tools(root, strict=True)
+        paths = tracked_paths(root)
+        base = materialize(root, paths, from_index=False)
+        try:
+            findings = lint(root, base, paths, tools)
+        finally:
+            shutil.rmtree(base, ignore_errors=True)
+        findings += run_tests(root)
+        report(findings, "--full")
+        return 0
+
+    tools = resolve_tools(root, strict=False)
+    from_index = not args.files
+    paths = staged_paths(root) if from_index else [str(Path(f).resolve().relative_to(root)) for f in args.files]
+    if WIDENING_FILES & set(paths):
+        print("rule file changed: checking every tracked file", file=sys.stderr)
+        paths, from_index = tracked_paths(root), False
+    if not paths:
+        print("bin/check --fast: nothing to check")
+        return 0
+    base = materialize(root, paths, from_index=from_index)
+    try:
+        findings = lint(root, base, paths, tools)
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+    report(findings, "--fast")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

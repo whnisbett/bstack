@@ -221,7 +221,7 @@ t_prune() {
     "$INSTALL" --force-home >/dev/null 2>&1
     sleep 1
   done
-  n=$(ls "$BSTACK_HOME/live" | grep -c '^live-')
+  n=$(find "$BSTACK_HOME/live" -mindepth 1 -maxdepth 1 -name 'live-*' | wc -l | tr -d ' ')
   check "keeps at most 4 live folders (current, previous, newest 3)" "[ $n -le 4 ] && [ -d $BSTACK_HOME/live/\$(cat $BSTACK_HOME/CURRENT) ]"
   teardown
 }
