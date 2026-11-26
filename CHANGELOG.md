@@ -23,3 +23,8 @@ One entry per install, appended by install.sh: the live tag, the date, and the c
 ## live-20261126-d91f164 (2026-11-26)
 - bstack gripe: log harness misfires as GitHub issues
 - CHANGELOG: install live-20261126-3f6b3de
+
+## live-20261126-1fe4e8b (2026-11-26)
+- Gripes go local: no GitHub issues
+- gripe post: raw context first, retry-safe; defer remote log upload
+- CHANGELOG: install live-20261126-d91f164
