@@ -1,0 +1,54 @@
+# Merges a PR once check passes, if script/merge-eligible allows its files. Otherwise labels it needs-billy.
+# workflow_run always runs main's copy of this file and checks out main, so a PR can't change the rules.
+# A merge made with GITHUB_TOKEN does not start check on main.
+name: automerge
+on:
+  workflow_run:
+    workflows: [check]
+    types: [completed]
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+jobs:
+  automerge:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Decide and merge
+        run: |
+          pr=$(gh api "repos/$REPO/commits/$HEAD_SHA/pulls" -q '[.[] | select(.state == "open")][0].number // empty')
+          if [ -z "$pr" ]; then
+            echo "no open PR has head $HEAD_SHA"
+            exit 0
+          fi
+          if [ "$(gh pr view "$pr" --repo "$REPO" --json isDraft -q .isDraft)" = true ]; then
+            echo "PR #$pr is a draft"
+            exit 0
+          fi
+          gh api --paginate "repos/$REPO/pulls/$pr/files" -q '.[]' >"$RUNNER_TEMP/files.jsonl"
+          rc=0
+          script/merge-eligible <"$RUNNER_TEMP/files.jsonl" >"$RUNNER_TEMP/verdict" || rc=$?
+          cat "$RUNNER_TEMP/verdict"
+          if [ "$rc" = 0 ]; then
+            gh pr merge "$pr" --repo "$REPO" --squash --match-head-commit "$HEAD_SHA"
+          elif [ "$rc" = 10 ]; then
+            gh label create needs-billy --repo "$REPO" --color B3412F --description "automerge refused this PR" --force
+            gh pr edit "$pr" --repo "$REPO" --add-label needs-billy
+            {
+              echo "automerge left this PR for billy at $HEAD_SHA:"
+              echo
+              sed 's/^needs billy: /- /' "$RUNNER_TEMP/verdict"
+            } >"$RUNNER_TEMP/comment"
+            gh pr comment "$pr" --repo "$REPO" --body-file "$RUNNER_TEMP/comment"
+          else
+            exit "$rc"
+          fi
