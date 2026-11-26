@@ -90,24 +90,33 @@ bstack/
   metrics/banned_words               # example computed metric
   skills/harness-ab-test/SKILL.md    # /harness-ab-test <verb>, maps 1:1 to bin/bstack ab <verb>
   evals/envoy/                       # 3 eval cases that need no write tools, plus cases promoted from gripes
-  gripes/<id>.md                     # committed gripe summaries (no work data)
   experiments/<name>/summary.json    # exported by review --final (schema below)
 ~/.bstack/                           # mode 700
   experiments/<name>/                # experiment.json, scores.jsonl, A/, B/, metrics/, pairs/, admit.lock
   sessions/<session id>.json         # prompt_seq, written by ab-prompt
   hook.log                           # one JSON line per hook run
-  gripes/<id>/                       # gripe context: transcript slice, meta.json
+  gripes/<issue>/                    # raw gripe context, kept until close + 1 year
 ```
 
 ### Gripes
 
-`bstack gripe "<what went wrong, or what I expected>"` (and `/harness-gripe`) records a moment where the harness misbehaved, in about one line of typing. It works in release 1 too, since it needs no A/B code.
+`bstack gripe "<what went wrong, or what I expected>"` (and `/harness-gripe`) records a moment where the harness misbehaved, in about one line of typing. It works in release 1 too, since it needs no A/B code. Gripes are GitHub issues on `whnisbett/bstack`, labelled `gripe`.
 
-- The script collects everything checkable: session id, transcript path, the last few turns, installed tag, the last skill invoked and its arguments, cwd, repo and git HEAD. billy writes only the one sentence.
-- The transcript slice and context stay in `~/.bstack/gripes/<id>/` (mode 700). The repo gets `gripes/<id>.md` with the sentence, skill, tag and date, and no work data.
-- `bstack gripes` lists open gripes, oldest first; `ab-status` adds one line at SessionStart when any are older than 7 days, so they don't pile up unread.
-- A gripe can be promoted with `bstack gripe promote <id>`, which turns its skill, arguments, repo and commit into an eval case under `evals/<skill>/`. The fix for that gripe then has to pass its case before `on` will start an A/B test, and the A/B test decides whether the fix is better.
-- `bstack gripe close <id> --by <tag or experiment>` closes it.
+Example: in an envoy session on BILLY-42, billy types `/harness-gripe envoy opened the PR without running the tests first`.
+
+What the script collects (billy types only the sentence):
+- From the session: session id, transcript path, installed tag, `claude --version`, model, the most recent skill call and its arguments, whether it was typed or a model call, cwd, repo, git HEAD at the skill call and now. With no skill call in the transcript (a CLAUDE.md, hook or output-style gripe), the skill is null.
+- A harness trace built from the transcript, from the skill call (or the last 50 turns) to the gripe: each step's kind (prompt, skill load, tool call), tool name, result code and duration, files touched by path, and intended or attempted external writes by system and action. Repeated calls are collapsed ("Edit x14 on src/"). Only fields on an approved list are copied; tool results, file contents, message text and prompt text never enter the trace.
+
+Where it goes:
+- The issue holds the sentence, the metadata above with skill arguments removed, and the trace. If the trace exceeds GitHub's issue body limit (about 65,000 characters), it continues in issue comments. `bstack gripe` shows the full issue before posting and posts only on confirmation. It posts with `GH_TOKEN=$(gh auth token --user whnisbett) gh issue create --repo whnisbett/bstack --label gripe`, so the active gh account doesn't matter.
+- The raw context (the full transcript, any subagent transcripts, meta.json with skill arguments) is copied, not sliced, into `~/.bstack/gripes/<issue number>/` (mode 700). Transcripts are small (median 616 KB, p90 3.2 MB, max 67 MB across 318 on this laptop), and Claude Code deletes its own copies after `cleanupPeriodDays` (default 30), so this copy is the one that lasts. It is kept until the issue closes plus one year.
+- Optional archive: when `BSTACK_GRIPE_ARCHIVE` names a folder (intended: a folder in billy's Augmodo Google Drive, since the raw context is Augmodo work data), the raw context is copied there too and the issue records that path. Raw context never goes to personal storage.
+
+Working gripes:
+- `gh issue list --repo whnisbett/bstack --label gripe` lists them; `ab-status` adds one line at SessionStart when any open gripe is older than 7 days.
+- `bstack gripe promote <number>` turns a gripe with a non-null skill into an eval case under `evals/<skill>/`: the skill, its arguments, the repo and commit, and one check written from the sentence (for the example, "a test command runs before create_pull_request"). billy or an agent writes that check at promote time; it is never generated silently. The fix then has to pass the case before `on` starts an A/B test, and the A/B test decides whether the fix is better.
+- A commit message with "fixes #<number>" closes the gripe when pushed.
 
 ### Starting a test
 
