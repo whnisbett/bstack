@@ -86,7 +86,7 @@ Portable skills move into bstack, on this laptop only (gate decision d2a). The r
 
 ### Amendment 2026-11-26, from hand-run pairs 1 and 2
 
-Pairs 1 and 2 (`~/Projects/experiments/bstack-ab-pair-{1,2}/`) changed how a pair runs. Where this list conflicts with the sections below, this list wins.
+Pairs 1 and 2 (`~/.bstack/experiments/handrun-pair-{1,2}/`) changed how a pair runs. Where this list conflicts with the sections below, this list wins.
 - The agent driving the test (the orchestrator) starts each pair with `bstack ab pair`. No hook and no detached supervisor are involved. Lane C (automatic hooks) is still deferred.
 - Each side runs as an interactive `claude` session in a Paradev pane, X on the left and Y on the right, so billy can watch. X and Y are assigned at launch and stored in the pair's `pair.json`. `bstack` never prints the mapping before `review --final`.
 - Sides run in fixed folders `~/.bstack/shadow/work-X` and `work-Y`, so Claude's folder-trust prompt is answered once. That allows one pair at a time across all tests, guarded by `~/.bstack/shadow/lock`.
