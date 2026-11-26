@@ -39,3 +39,13 @@
 - **Effort estimate:** human S / CC S
 - **Priority:** P3
 - **Depends on / blocked by:** the hook and close routine (Next Step 4).
+
+## Live view of shadow pairs
+- **What:** The release 2 supervisor assigns X/Y at launch, writes each side's `--output-format stream-json --verbose` to `stream-X.jsonl`/`stream-Y.jsonl`, and the orchestrating agent watches them with Monitor for stalls, errors and finish. `bin/bstack-watch <pair dir>` shows both sides in one terminal; `--blind` shows counts only.
+- **Why:** billy wants to watch shadows work. Headless `-p` runs have no screen.
+- **Pros:** Stalls show up within minutes instead of at the timeout.
+- **Cons:** The full view shows behavior that can give away which side is which. It writes `unblinded` in the pair dir, and review must report that pair as not blind.
+- **Context:** Tried on 2026-11-26 in `~/Projects/experiments/bstack-ab-pair-1/run_pair.sh` (headless, stream files) and `~/Projects/experiments/bstack-watch-demo/run_panes.sh` (interactive `claude --session-id <id>` per side in a Paradev tab, X left and Y right). billy prefers the panes: they show the real Claude UI. Paradev's agent-state badges stay at `starting` under `--restricted`, because they come from notify hooks in user settings, so done-detection reads the transcript (last assistant message `end_turn` plus 10 s quiet).
+- **Effort estimate:** human S / CC S
+- **Priority:** P2
+- **Depends on / blocked by:** `bin/bstack-shadow-run` (release 2 lane B).

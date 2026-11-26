@@ -11,6 +11,7 @@ Run on a toy plugin. R1-1, R1-2 and R1-4 used an empty `CLAUDE_CONFIG_DIR`. Sess
 | R1-5 | A plugin-root `CLAUDE.md` is not loaded. Plugin `settings.json` was not tested further. install.sh copies both home files. |
 | output style | A plugin output style is named `<plugin>:<name>`, so settings needs `"outputStyle": "bstack:plain"`. A bare `plain` did not select it. |
 | --plugin-dir | A `--plugin-dir` copy of an installed plugin (same name) wins for that session under both `/<name>` and `/<plugin>:<name>`. |
+| --restricted | `--restricted` ignores user settings, so the installed bstack plugin does not load and `/bstack:<skill>` is an unknown command. Every shadow passes `--plugin-dir`, side A included. A headless run without it still exits `success`, having answered without the skill. |
 | skill paths | In a plugin SKILL.md, `${CLAUDE_SKILL_DIR}` and `${CLAUDE_PLUGIN_ROOT}` are substituted. Reference files under `references/` are read as plain files, so they use paths relative to themselves. |
 
 Design consequence: the marketplace points at `~/.bstack/live/current`, a symlink to the frozen `~/.bstack/live/<tag>`. Install and rollback swap the symlink. Registration runs once.

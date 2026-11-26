@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Show two shadow runs side by side as they work.
+
+  bstack-watch <exp dir>            live view of <exp dir>/stream-X.jsonl and stream-Y.jsonl
+  bstack-watch <exp dir> --blind    counts only (turns, tools, tokens, idle), no content
+  bstack-watch <exp dir> --once     render once and exit
+  bstack-watch --files <a> <b>      any two JSONL files (stream-json output or session transcripts)
+
+The full view writes <exp dir>/unblinded with a timestamp, so the pair's results can say grading was not blind.
+"""
+import json
+import os
+import shutil
+import signal
+import sys
+import time
+
+STALL_S = 300
+REFRESH_S = 2
+
+
+class Side:
+    def __init__(self, label, path):
+        self.label = label
+        self.path = path
+        self.offset = 0
+        self.events = []
+        self.msg_ids = set()
+        self.tools = 0
+        self.result = None
+        self.last_change = None
+        self.started = None
+
+    def poll(self):
+        if not os.path.exists(self.path):
+            return
+        with open(self.path, encoding="utf-8") as f:
+            f.seek(self.offset)
+            chunk = f.read()
+        complete = chunk[: chunk.rfind("\n") + 1]
+        self.offset += len(complete.encode("utf-8"))
+        for line in complete.splitlines():
+            if line.strip():
+                self.take(json.loads(line))
+
+    def take(self, d):
+        now = time.time()
+        self.started = self.started or now
+        self.last_change = now
+        kind = d.get("type")
+        if kind == "result":
+            self.result = d
+            self.events.append(("done", f"{d.get('subtype')} after {d.get('num_turns')} turns"))
+            return
+        if kind != "assistant":
+            return
+        msg = d.get("message") or {}
+        self.msg_ids.add(msg.get("id") or len(self.msg_ids))
+        for c in msg.get("content") or []:
+            if c.get("type") == "tool_use":
+                self.tools += 1
+                self.events.append(("tool", f"{c.get('name')} {brief(c.get('input'))}"))
+            elif c.get("type") == "text" and c.get("text", "").strip():
+                self.events.append(("text", c["text"].strip().replace("\n", " ")))
+
+    def header(self):
+        idle = int(time.time() - self.last_change) if self.last_change else 0
+        if self.result:
+            state = f"DONE {self.result.get('subtype')} ${self.result.get('total_cost_usd', 0):.2f}"
+        elif self.last_change is None:
+            state = "waiting for output"
+        elif idle > STALL_S:
+            state = f"STALLED {idle // 60}m idle"
+        else:
+            state = f"running, idle {idle}s"
+        if self.result and self.result.get("duration_ms"):
+            elapsed = int(self.result["duration_ms"] / 1000)
+        elif self.started:
+            elapsed = int(time.time() - self.started)
+        else:
+            elapsed = 0
+        return [f"[{self.label}] {state}", f"calls {len(self.msg_ids)}  tools {self.tools}  elapsed {elapsed // 60}m{elapsed % 60:02d}s"]
+
+
+def brief(inp):
+    if not isinstance(inp, dict):
+        return ""
+    for k in ("file_path", "pattern", "skill", "command", "path", "description"):
+        if k in inp:
+            return f"{k}={inp[k]}"
+    return json.dumps(inp)[:80]
+
+
+def column(side, width, height, blind):
+    lines = side.header() + ["-" * width]
+    if not blind:
+        body = []
+        for kind, text in side.events:
+            mark = {"tool": "> ", "text": "  ", "done": "= "}[kind]
+            body.append((mark + text)[:width])
+        lines += body[-(height - len(lines)):]
+    return [l[:width].ljust(width) for l in lines] + [" " * width] * max(0, height - len(lines))
+
+
+def render(a, b, blind):
+    cols, rows = shutil.get_terminal_size((160, 40))
+    w = (cols - 3) // 2
+    h = rows - 2
+    left, right = column(a, w, h, blind), column(b, w, h, blind)
+    return "\n".join(f"{l} | {r}" for l, r in zip(left, right))
+
+
+def main(argv):
+    blind = "--blind" in argv
+    once = "--once" in argv
+    args = [x for x in argv if not x.startswith("--")]
+    if "--files" in argv:
+        a, b = Side("X", args[0]), Side("Y", args[1])
+        exp = None
+    else:
+        exp = args[0]
+        a, b = Side("X", os.path.join(exp, "stream-X.jsonl")), Side("Y", os.path.join(exp, "stream-Y.jsonl"))
+    if exp and not blind:
+        with open(os.path.join(exp, "unblinded"), "a", encoding="utf-8") as f:
+            f.write(time.strftime("%Y-%m-%dT%H:%M:%S") + " full view opened\n")
+    signal.signal(signal.SIGINT, lambda *_: sys.exit(0))
+    while True:
+        a.poll()
+        b.poll()
+        frame = render(a, b, blind)
+        if once:
+            print(frame)
+            return
+        sys.stdout.write("\033[H\033[2J" + frame + "\n")
+        sys.stdout.flush()
+        if a.result and b.result:
+            return
+        time.sleep(REFRESH_S)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
