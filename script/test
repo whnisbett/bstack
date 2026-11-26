@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Runs tests/*.sh, skipping any listed in tests/quarantine.txt. Exits 1 if any test fails.
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)" || exit 1
+failed=0
+log=$(mktemp)
+trap 'rm -f "$log"' EXIT
+for t in tests/*.sh; do
+	if grep -qE "^${t}([[:space:]]|$)" tests/quarantine.txt 2>/dev/null; then
+		echo "skip (quarantined): $t"
+		continue
+	fi
+	start=$(date +%s)
+	if bash "$t" >"$log" 2>&1; then
+		echo "ok   $t ($(($(date +%s) - start))s)"
+	else
+		echo "FAIL $t ($(($(date +%s) - start))s)"
+		tail -20 "$log"
+		echo "If this test is flaky, ask billy to add it to tests/quarantine.txt."
+		failed=1
+	fi
+done
+exit $failed

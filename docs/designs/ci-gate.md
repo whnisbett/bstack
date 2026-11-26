@@ -57,6 +57,8 @@ Three designs were argued by separate agents, and each critiqued the other two.
 
 ### Layer 1: `bin/check`, one script that runs everywhere
 
+> **Replaced 2026-11-26.** `bin/check` was swapped for a standard pre-commit setup: `.pre-commit-config.yaml` (shellcheck, shfmt, ruff, gitleaks, JSON/YAML checks), two local agent guards (`script/prose-guard`, `script/skill-lint`), `script/setup`, `script/test` and `.github/workflows/check.yml`. The edit-time plugin hook was dropped. The text below is the earlier design, kept for history.
+
 - `bin/check --fast [files]` checks changed files:
   - shellcheck and `shfmt -d` on bash files.
   - `ruff check` and `ruff format --check` on Python files (`bin/bstack`, `bin/bstack-watch`, `bin/bstack-merge`, `skills/*/scripts/*.py`).
