@@ -11,3 +11,7 @@ One entry per install, appended by install.sh: the live tag, the date, and the c
 - Add bstack-watch and record shadow live-view findings
 - Delete comment-guard and infra-guard
 - CHANGELOG: install live-20261126-37a2410
+
+## live-20261126-9931549 (2026-11-26)
+- Drop committed __pycache__ and ignore it
+- CHANGELOG: install live-20261126-dc07465
