@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""bstack ab: A/B tests of a bstack skill on real work, run pair by pair by an orchestrating agent.
+"""bstack gripe and bstack ab.
+
+  bstack gripe new "<what went wrong>" [--transcript F]   draft an issue from this session's trace (prints it)
+  bstack gripe post <draft dir>                          post to whnisbett/bstack, keep raw context locally
+  bstack gripe list
+
+bstack ab: A/B tests of a bstack skill on real work, run pair by pair by an orchestrating agent.
 
   bstack ab on <skill> --branch <ref> --metric "judged:<question>:higher" [--metric ...]
                [--name N] [--min-pairs 8] [--alpha 0.10] [--allow-wide]
@@ -691,6 +697,242 @@ def cmd_card(a):
     print(out)
 
 
+GRIPES = os.path.join(BH, "gripes")
+GRIPE_REPO = "whnisbett/bstack"
+BODY_LIMIT = int(os.environ.get("BSTACK_GRIPE_LIMIT", "60000"))
+SYSTEM_TAGS = ("<system-reminder>", "<task-notification>", "<local-command", "[Request interrupted")
+BASH_SYSTEMS = {"git", "gh", "gcloud", "gsutil", "kubectl", "bq", "terraform", "superset", "curl", "sky", "alembic"}
+WRITE_WORDS = ("create", "send", "update", "post", "write", "delete", "edit", "save", "push", "merge", "apply", "transition", "comment", "reply", "upload")
+
+
+def find_transcript(explicit):
+    if explicit:
+        return explicit
+    sid = os.environ.get("CLAUDE_CODE_SESSION_ID")
+    if not sid:
+        fail("BSTACK_NO_SESSION", "CLAUDE_CODE_SESSION_ID is not set", fix="run from a Claude Code session, or pass --transcript")
+    root = os.path.join(CH, "projects")
+    hits = [os.path.join(root, d, f"{sid}.jsonl") for d in os.listdir(root) if os.path.isfile(os.path.join(root, d, f"{sid}.jsonl"))]
+    if not hits:
+        fail("BSTACK_NO_SESSION", f"no transcript for session {sid}", fix="pass --transcript")
+    return hits[0]
+
+
+def bash_system(command):
+    words = command.split()
+    if not words or os.path.basename(words[0]) not in BASH_SYSTEMS:
+        return None
+    rest, skip = [], False
+    for w in words[1:]:
+        if skip:
+            skip = False
+            continue
+        if w in ("-C", "--repo", "-R", "--project", "--workspace", "-c"):
+            skip = True
+            continue
+        if not w.startswith("-"):
+            rest.append(w)
+            break
+    return " ".join([os.path.basename(words[0])] + rest)
+
+
+def command_of(text):
+    if "<command-name>" not in text:
+        return None, None
+    name = text.split("<command-name>", 1)[1].split("</command-name>", 1)[0].strip().lstrip("/")
+    args = text.split("<command-args>", 1)[1].split("</command-args>", 1)[0].strip() if "<command-args>" in text else ""
+    return name, args
+
+
+def trace_steps(t):
+    steps, meta = [], {"model": None, "cwd": None, "skill": None, "skill_args": None, "trigger": None, "first": None, "last": None}
+    pending = {}
+    with open(t, encoding="utf-8") as f:
+        for line in f:
+            if not line.strip():
+                continue
+            d = json.loads(line)
+            meta["cwd"] = meta["cwd"] or d.get("cwd")
+            if d.get("timestamp"):
+                meta["first"] = meta["first"] or d["timestamp"]
+                meta["last"] = d["timestamp"]
+            msg = d.get("message") or {}
+            content = msg.get("content")
+            if d.get("type") == "user":
+                texts = [content] if isinstance(content, str) else [c.get("text", "") for c in content or [] if c.get("type") == "text"]
+                results = [] if isinstance(content, str) else [c for c in content or [] if c.get("type") == "tool_result"]
+                for r in results:
+                    step = pending.pop(r.get("tool_use_id"), None)
+                    if step is not None:
+                        step["error"] = bool(r.get("is_error"))
+                for text in texts:
+                    name, args = command_of(text)
+                    if name:
+                        steps.append({"kind": "command", "name": name})
+                        meta.update(skill=name, skill_args=args, trigger="typed", skill_step=len(steps) - 1)
+                    elif text.strip() and not d.get("isMeta") and not text.lstrip().startswith(SYSTEM_TAGS):
+                        steps.append({"kind": "prompt"})
+            elif d.get("type") == "assistant":
+                meta["model"] = msg.get("model") or meta["model"]
+                for c in content or []:
+                    if c.get("type") != "tool_use":
+                        continue
+                    name, inp = c.get("name", ""), c.get("input") or {}
+                    if name == "Skill":
+                        step = {"kind": "skill", "name": inp.get("skill")}
+                        meta.update(skill=inp.get("skill"), skill_args=inp.get("args"), trigger="model", skill_step=len(steps))
+                    else:
+                        step = {"kind": "tool", "tool": name}
+                        path = inp.get("file_path") or inp.get("notebook_path") or inp.get("path")
+                        if path:
+                            step["file"] = path
+                        if name.startswith("mcp__"):
+                            parts = name.split("__")
+                            if any(w in parts[-1].lower() for w in WRITE_WORDS):
+                                step["external"] = f"{parts[1] if len(parts) > 2 else '?'}: {parts[-1]}"
+                        if name == "Bash":
+                            system = bash_system(str(inp.get("command", "")))
+                            if system:
+                                step["external"] = system
+                    steps.append(step)
+                    pending[c.get("id")] = step
+    return steps, meta
+
+
+def collapse(steps):
+    rows = []
+    for s in steps:
+        key = (s["kind"], s.get("tool") or s.get("name"), os.path.dirname(s.get("file", "")) if s.get("file") else None, s.get("external"))
+        if rows and rows[-1]["key"] == key and not s.get("error"):
+            rows[-1]["n"] += 1
+            continue
+        rows.append({"key": key, "n": 1, "step": s})
+    return rows
+
+
+def step_row(i, r):
+    s = r["step"]
+    if s["kind"] == "prompt":
+        what = "billy's prompt"
+    elif s["kind"] == "command":
+        what = f"typed /{s['name']}"
+    elif s["kind"] == "skill":
+        what = f"skill load {s['name']}"
+    else:
+        what = s["tool"]
+    if r["n"] > 1:
+        what += f" ×{r['n']}"
+    where = ""
+    if s.get("file"):
+        where = f"`{s['file'] if r['n'] == 1 else os.path.dirname(s['file']) + '/'}`"
+    if s.get("external"):
+        where = (where + " " if where else "") + f"external: {s['external']}"
+    return f"| {i} | {cell(what)} | {cell(where)} | {'error' if s.get('error') else ''} |"
+
+
+def git_info(cwd):
+    if not cwd or not os.path.isdir(cwd):
+        return None, None
+    top = subprocess.run(["git", "-C", cwd, "rev-parse", "--show-toplevel"], text=True, capture_output=True)
+    if top.returncode != 0:
+        return None, None
+    head = run(["git", "-C", cwd, "rev-parse", "--short", "HEAD"]).strip()
+    return os.path.basename(top.stdout.strip()), head
+
+
+def cmd_gripe_new(a):
+    t = find_transcript(a.transcript)
+    steps, meta = trace_steps(t)
+    start = meta.get("skill_step")
+    window = steps[start:] if start is not None else steps[-50:]
+    repo, head = git_info(meta["cwd"])
+    tag = open(os.path.join(BH, "CURRENT"), encoding="utf-8").read().strip() if os.path.exists(os.path.join(BH, "CURRENT")) else "none"
+    version = run(["claude", "--version"]).strip() if shutil.which("claude") else "unknown"
+    session = os.path.basename(t).removesuffix(".jsonl")
+    fields = [
+        ("session", session), ("installed tag", tag), ("claude", version), ("model", meta["model"] or "?"),
+        ("skill", f"{meta['skill']} ({meta['trigger']})" if meta["skill"] else "none (CLAUDE.md, hook or output style)"),
+        ("cwd", meta["cwd"] or "?"), ("repo", repo or "not a git repo"), ("HEAD now", head or "?"),
+        ("window", f"{'from the skill call' if start is not None else 'last 50 steps'}, {meta['first']} to {meta['last']}"),
+    ]
+    body = ["## What went wrong", "", a.sentence, "", "## Context", "", "| field | value |", "|---|---|"]
+    body += [f"| {k} | {cell(v)} |" for k, v in fields]
+    rows = [step_row(i, r) for i, r in enumerate(collapse(window), start=1)]
+    head_rows = ["", "## Trace", "", "| # | step | where | result |", "|---|---|---|---|"]
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    draft = os.path.join(GRIPES, f"draft-{stamp}")
+    os.makedirs(draft)
+    os.chmod(GRIPES, 0o700)
+    main_body = "\n".join(body + head_rows)
+    footer = ["", "Raw context (transcript, subagents, skill arguments) is kept locally under `~/.bstack/gripes/<issue>/`. Trace fields are allowlisted: no message text, tool output or arguments."]
+    chunks, cur, room = [], [], BODY_LIMIT - len(main_body) - len("\n".join(footer))
+    for r in rows:
+        if cur and sum(len(x) + 1 for x in cur) + len(r) > room:
+            chunks.append(cur)
+            cur, room = [], BODY_LIMIT - 200
+        cur.append(r)
+    chunks.append(cur)
+    with open(os.path.join(draft, "issue.md"), "w", encoding="utf-8") as f:
+        f.write("\n".join([main_body, *chunks[0], *footer]) + "\n")
+    for i, c in enumerate(chunks[1:], start=2):
+        with open(os.path.join(draft, f"comment-{i}.md"), "w", encoding="utf-8") as f:
+            f.write("\n".join([f"Trace, part {i}", "", "| # | step | where | result |", "|---|---|---|---|", *c]) + "\n")
+    title = a.sentence if len(a.sentence) <= 80 else a.sentence[:77] + "..."
+    write_json(os.path.join(draft, "meta.json"), {"title": title, "sentence": a.sentence, "transcript": t, "session": session,
+                                                   "skill": meta["skill"], "skill_args": meta["skill_args"], "trigger": meta["trigger"],
+                                                   "cwd": meta["cwd"], "repo": repo, "head": head, "tag": tag, "claude": version, "model": meta["model"]})
+    print(draft)
+    print(open(os.path.join(draft, "issue.md"), encoding="utf-8").read())
+
+
+def gh(args):
+    exe = os.environ.get("BSTACK_GH", "gh")
+    env = dict(os.environ)
+    if "BSTACK_GH" not in os.environ:
+        tok = subprocess.run(["gh", "auth", "token", "--user", "whnisbett"], text=True, capture_output=True)
+        if tok.returncode != 0:
+            fail("BSTACK_GH_AUTH", "no gh token for whnisbett", fix="gh auth login, then gh auth switch back if needed")
+        env["GH_TOKEN"] = tok.stdout.strip()
+    r = subprocess.run([exe, *args], text=True, capture_output=True, env=env)
+    if r.returncode != 0:
+        fail("BSTACK_GH_FAILED", f"gh {' '.join(args[:3])} failed: {r.stderr.strip()[:200]}", fix="read the gh error above")
+    return r.stdout
+
+
+def cmd_gripe_post(a):
+    draft = a.draft
+    if not os.path.isfile(os.path.join(draft, "issue.md")) or not os.path.basename(draft).startswith("draft-"):
+        fail("BSTACK_NO_DRAFT", f"{draft} is not a gripe draft", fix="bstack gripe new \"<sentence>\" makes one")
+    meta = read_json(os.path.join(draft, "meta.json"))
+    gh(["label", "create", "gripe", "--repo", GRIPE_REPO, "--color", "B60205", "--description", "harness misfire", "--force"])
+    url = gh(["issue", "create", "--repo", GRIPE_REPO, "--label", "gripe", "--title", meta["title"], "--body-file", os.path.join(draft, "issue.md")]).strip().splitlines()[-1]
+    number = url.rstrip("/").rsplit("/", 1)[-1]
+    for c in sorted(x for x in os.listdir(draft) if x.startswith("comment-")):
+        gh(["issue", "comment", number, "--repo", GRIPE_REPO, "--body-file", os.path.join(draft, c)])
+    raw = os.path.join(draft, "raw")
+    os.makedirs(raw)
+    t = meta["transcript"]
+    if os.path.exists(t):
+        shutil.copy2(t, raw)
+        sub = os.path.join(os.path.dirname(t), meta["session"], "subagents")
+        if os.path.isdir(sub):
+            shutil.copytree(sub, os.path.join(raw, "subagents"))
+    meta["issue"], meta["url"], meta["posted"] = int(number), url, now()
+    dest = os.path.join(GRIPES, number)
+    archive_root = os.environ.get("BSTACK_GRIPE_ARCHIVE")
+    if archive_root:
+        meta["archive"] = os.path.join(archive_root, number)
+    write_json(os.path.join(draft, "meta.json"), meta)
+    os.rename(draft, dest)
+    if archive_root:
+        shutil.copytree(dest, meta["archive"])
+    print(f"posted {url}\nraw context: {dest}" + (f"\narchived: {meta['archive']}" if archive_root else ""))
+
+
+def cmd_gripe_list(a):
+    print(gh(["issue", "list", "--repo", GRIPE_REPO, "--label", "gripe", "--state", "open"]).strip() or "no open gripes")
+
+
 def cmd_off(a):
     exp = load_exp(a.name)
     if exp["state"] == "on":
@@ -808,6 +1050,15 @@ def main(argv):
     p.set_defaults(fn=cmd_off)
     ab.add_parser("list").set_defaults(fn=cmd_list)
     ab.add_parser("doctor").set_defaults(fn=cmd_doctor)
+    gr = sub.add_parser("gripe").add_subparsers(dest="cmd", required=True)
+    p = gr.add_parser("new")
+    p.add_argument("sentence")
+    p.add_argument("--transcript")
+    p.set_defaults(fn=cmd_gripe_new)
+    p = gr.add_parser("post")
+    p.add_argument("draft")
+    p.set_defaults(fn=cmd_gripe_post)
+    gr.add_parser("list").set_defaults(fn=cmd_gripe_list)
     a = ap.parse_args(argv)
     try:
         a.fn(a)
