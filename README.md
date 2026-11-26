@@ -23,7 +23,7 @@ The `/bstack:harness-ab-test` skill drives `bin/bstack ab`. An agent acts as the
 
 ## Gripes
 
-`/bstack:gripe <what went wrong>` drafts a GitHub issue on `whnisbett/bstack` from the current session's trace. It shows the draft, and posts only after billy says yes. Raw context stays in `~/.bstack/gripes/<issue>/`.
+`/bstack:gripe <what went wrong>` files a gripe locally in `~/.bstack/gripes/<id>/`, with a summary of this session's trace and the raw transcript. Nothing is posted anywhere. `bstack gripe list` shows the open ones, and a bstack main commit that mentions `gripe-<id>` closes one.
 
 ## Tests
 

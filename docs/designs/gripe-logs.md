@@ -140,8 +140,10 @@ billy stopped the review at D4 and asked whether uploading is worth it at all. I
 - bstack runs only on this laptop (gate decision d2a, docs/designs/bstack.md:83). Gripes are filed and fixed here, and `~/.bstack/gripes/<n>/raw/` is already readable here.
 - A gripe's raw log matters until its fix ships. Cross-machine access would buy little, and it would cost a new repo, a secret gate, idempotent remote writes, orphan handling, and work data in personal GitHub.
 
-Done instead: `gripe post` copies raw context locally before creating the issue, and a retry finds the issue it already created (the order bug from finding 2). The issue states where the raw context lives. `BSTACK_GRIPE_ARCHIVE` is removed (finding 7). Draft ids carry the session prefix (finding 8).
+Done instead, first: `gripe post` copied raw context locally before creating the issue, and a retry finds the issue it already created (the order bug from finding 2). The issue states where the raw context lives. `BSTACK_GRIPE_ARCHIVE` is removed (finding 7). Draft ids carry the session prefix (finding 8).
 
 D1 to D3 stay on record above for when this plan is picked up again.
 
 ⚠ This laptop has no Time Machine destination (`tmutil destinationinfo`: no destinations), so `~/.bstack` is lost with the laptop. That belongs to laptop backup, not bstack.
+
+Later the same day, billy dropped GitHub issues for gripes altogether. Gripes are local folders with an index, and nothing is posted (see the Gripes section of `docs/designs/bstack.md`). That removes the posting order bug and the retry logic, because there's no remote write left.

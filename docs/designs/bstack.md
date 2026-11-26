@@ -116,23 +116,15 @@ bstack/
 
 ### Gripes
 
-`bstack gripe "<what went wrong, or what I expected>"` (and `/harness-gripe`) records a moment where the harness misbehaved, in about one line of typing. It works in release 1 too, since it needs no A/B code. Gripes are GitHub issues on `whnisbett/bstack`, labelled `gripe`.
+Changed 2026-11-26: gripes are local. The GitHub-issue design that was here is dropped. bstack runs on one laptop and gripes are fixed there, so posting would add an approval step, a token and remote writes for nothing in return. The remote-log plan is deferred in `docs/designs/gripe-logs.md`.
 
-Example: in an envoy session on BILLY-42, billy types `/harness-gripe envoy opened the PR without running the tests first`.
+`bstack gripe new "<sentence>"` (and `/bstack:gripe`) writes `~/.bstack/gripes/<id>/`, where the id is `<YYYYMMDD-HHMMSS>-<session8>`:
+- `summary.md`: the sentence, a context table (session, installed tag, `claude --version`, model, skill and trigger, cwd, repo, HEAD) and a trace from the most recent skill call (or the last 50 steps). The trace keeps step kind, tool name, error flag, file paths, and the system and action of external writes. It never includes message text, tool output or skill arguments, so it is safe to paste anywhere.
+- `raw/`: a copy of the full transcript and subagent transcripts. Claude Code deletes its own after 30 days, so this copy is the one that lasts.
+- `meta.json`: the skill arguments and the rest of the metadata.
+- One line is appended to `~/.bstack/gripes/index.jsonl`.
 
-What the script collects (billy types only the sentence):
-- From the session: session id, transcript path, installed tag, `claude --version`, model, the most recent skill call and its arguments, whether it was typed or a model call, cwd, repo, git HEAD at the skill call and now. With no skill call in the transcript (a CLAUDE.md, hook or output-style gripe), the skill is null.
-- A harness trace built from the transcript, from the skill call (or the last 50 turns) to the gripe: each step's kind (prompt, skill load, tool call), tool name, result code and duration, files touched by path, and intended or attempted external writes by system and action. Repeated calls are collapsed ("Edit x14 on src/"). Only fields on an approved list are copied; tool results, file contents, message text and prompt text never enter the trace.
-
-Where it goes:
-- The issue holds the sentence, the metadata above with skill arguments removed, and the trace. If the trace exceeds GitHub's issue body limit (about 65,000 characters), it continues in issue comments. `bstack gripe` shows the full issue before posting and posts only on confirmation. It posts with `GH_TOKEN=$(gh auth token --user whnisbett) gh issue create --repo whnisbett/bstack --label gripe`, so the active gh account doesn't matter.
-- The raw context (the full transcript, any subagent transcripts, meta.json with skill arguments) is copied, not sliced, into `~/.bstack/gripes/<issue number>/` (mode 700). Transcripts are small (median 616 KB, p90 3.2 MB, max 67 MB across 318 on this laptop), and Claude Code deletes its own copies after `cleanupPeriodDays` (default 30), so this copy is the one that lasts. It is kept until the issue closes plus one year.
-- No remote archive (2026-11-26). bstack is personal, so nothing goes to employer storage, and bstack runs only on this laptop, so the local copy is where gripes get fixed. A plan to upload raw context as GitHub release assets is deferred in `docs/designs/gripe-logs.md`. `gripe post` copies the raw context locally before creating the issue, and a retry finds the issue it already created through a hidden marker.
-
-Working gripes:
-- `gh issue list --repo whnisbett/bstack --label gripe` lists them; `ab-status` adds one line at SessionStart when any open gripe is older than 7 days.
-- `bstack gripe promote <number>` turns a gripe with a non-null skill into an eval case under `evals/<skill>/`: the skill, its arguments, the repo and commit, and one check written from the sentence (for the example, "a test command runs before create_pull_request"). billy or an agent writes that check at promote time; it is never generated silently. The fix then has to pass the case before `on` starts an A/B test, and the A/B test decides whether the fix is better.
-- A commit message with "fixes #<number>" closes the gripe when pushed.
+`bstack gripe list [--all]` reads the index. A gripe counts as fixed when a commit on bstack main mentions `gripe-<id>`. `bstack gripe promote` (turning a gripe into an eval case) is not built yet.
 
 ### Starting a test
 

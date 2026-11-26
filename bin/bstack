@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """bstack gripe and bstack ab.
 
-  bstack gripe new "<what went wrong>" [--transcript F]   draft an issue from this session's trace (prints it)
-  bstack gripe post <draft dir>                          post to whnisbett/bstack, keep raw context locally
-  bstack gripe list
+  bstack gripe new "<what went wrong>" [--transcript F]   file a gripe locally: ~/.bstack/gripes/<id>/ (summary.md, raw/, meta.json)
+  bstack gripe list [--all]                              open gripes; a bstack main commit mentioning gripe-<id> closes one
 
 bstack ab: A/B tests of a bstack skill on real work, run pair by pair by an orchestrating agent.
 
@@ -698,8 +697,6 @@ def cmd_card(a):
 
 
 GRIPES = os.path.join(BH, "gripes")
-GRIPE_REPO = "whnisbett/bstack"
-BODY_LIMIT = int(os.environ.get("BSTACK_GRIPE_LIMIT", "60000"))
 SYSTEM_TAGS = ("<system-reminder>", "<task-notification>", "<local-command", "[Request interrupted")
 BASH_SYSTEMS = {"git", "gh", "gcloud", "gsutil", "kubectl", "bq", "terraform", "superset", "curl", "sky", "alembic"}
 WRITE_WORDS = ("create", "send", "update", "post", "write", "delete", "edit", "save", "push", "merge", "apply", "transition", "comment", "reply", "upload")
@@ -840,6 +837,17 @@ def git_info(cwd):
     return os.path.basename(top.stdout.strip()), head
 
 
+def copy_raw(dest, transcript, session):
+    tmp = os.path.join(dest, "raw.tmp")
+    os.makedirs(tmp)
+    if os.path.exists(transcript):
+        shutil.copy2(transcript, tmp)
+        sub = os.path.join(os.path.dirname(transcript), session, "subagents")
+        if os.path.isdir(sub):
+            shutil.copytree(sub, os.path.join(tmp, "subagents"))
+    os.rename(tmp, os.path.join(dest, "raw"))
+
+
 def cmd_gripe_new(a):
     t = find_transcript(a.transcript)
     steps, meta = trace_steps(t)
@@ -849,119 +857,62 @@ def cmd_gripe_new(a):
     tag = open(os.path.join(BH, "CURRENT"), encoding="utf-8").read().strip() if os.path.exists(os.path.join(BH, "CURRENT")) else "none"
     version = run(["claude", "--version"]).strip() if shutil.which("claude") else "unknown"
     session = os.path.basename(t).removesuffix(".jsonl")
+    gid = f"{dt.datetime.now():%Y%m%d-%H%M%S}-{session[:8]}"
     fields = [
-        ("session", session), ("installed tag", tag), ("claude", version), ("model", meta["model"] or "?"),
+        ("gripe", gid), ("session", session), ("installed tag", tag), ("claude", version), ("model", meta["model"] or "?"),
         ("skill", f"{meta['skill']} ({meta['trigger']})" if meta["skill"] else "none (CLAUDE.md, hook or output style)"),
         ("cwd", meta["cwd"] or "?"), ("repo", repo or "not a git repo"), ("HEAD now", head or "?"),
         ("window", f"{'from the skill call' if start is not None else 'last 50 steps'}, {meta['first']} to {meta['last']}"),
     ]
-    body = ["## What went wrong", "", a.sentence, "", "## Context", "", "| field | value |", "|---|---|"]
+    body = [f"# gripe {gid}", "", "## What went wrong", "", a.sentence, "", "## Context", "", "| field | value |", "|---|---|"]
     body += [f"| {k} | {cell(v)} |" for k, v in fields]
-    rows = [step_row(i, r) for i, r in enumerate(collapse(window), start=1)]
-    head_rows = ["", "## Trace", "", "| # | step | where | result |", "|---|---|---|---|"]
-    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
-    draft = os.path.join(GRIPES, f"draft-{stamp}-{session[:8]}")
-    os.makedirs(draft)
+    body += ["", "## Trace", "", "| # | step | where | result |", "|---|---|---|---|"]
+    body += [step_row(i, r) for i, r in enumerate(collapse(window), start=1)]
+    body += ["", f"Raw context: `raw/` in this folder (full transcript and subagent transcripts). Skill arguments are in `meta.json`. Close it with a bstack commit that mentions `gripe-{gid}`."]
+    os.makedirs(GRIPES, exist_ok=True)
     os.chmod(GRIPES, 0o700)
-    main_body = "\n".join(body + head_rows)
-    footer = ["", "Raw context (full transcript, subagent transcripts, skill arguments) is at `~/.bstack/gripes/<this issue number>/raw/` on billy's laptop, the only machine bstack runs on. This issue holds allowlisted fields only: no message text, tool output or arguments."]
-    chunks, cur, room = [], [], BODY_LIMIT - len(main_body) - len("\n".join(footer))
-    for r in rows:
-        if cur and sum(len(x) + 1 for x in cur) + len(r) > room:
-            chunks.append(cur)
-            cur, room = [], BODY_LIMIT - 200
-        cur.append(r)
-    chunks.append(cur)
-    with open(os.path.join(draft, "issue.md"), "w", encoding="utf-8") as f:
-        f.write("\n".join([main_body, *chunks[0], *footer]) + "\n")
-    for i, c in enumerate(chunks[1:], start=2):
-        with open(os.path.join(draft, f"comment-{i}.md"), "w", encoding="utf-8") as f:
-            f.write("\n".join([f"Trace, part {i}", "", "| # | step | where | result |", "|---|---|---|---|", *c]) + "\n")
-    title = a.sentence if len(a.sentence) <= 80 else a.sentence[:77] + "..."
-    write_json(os.path.join(draft, "meta.json"), {"title": title, "sentence": a.sentence, "transcript": t, "session": session,
-                                                   "skill": meta["skill"], "skill_args": meta["skill_args"], "trigger": meta["trigger"],
-                                                   "cwd": meta["cwd"], "repo": repo, "head": head, "tag": tag, "claude": version, "model": meta["model"]})
-    print(draft)
-    print(open(os.path.join(draft, "issue.md"), encoding="utf-8").read())
-
-
-def gh(args):
-    exe = os.environ.get("BSTACK_GH", "gh")
-    env = dict(os.environ)
-    if "BSTACK_GH" not in os.environ:
-        tok = subprocess.run(["gh", "auth", "token", "--user", "whnisbett"], text=True, capture_output=True)
-        if tok.returncode != 0:
-            fail("BSTACK_GH_AUTH", "no gh token for whnisbett", fix="gh auth login, then gh auth switch back if needed")
-        env["GH_TOKEN"] = tok.stdout.strip()
-    r = subprocess.run([exe, *args], text=True, capture_output=True, env=env)
-    if r.returncode != 0:
-        fail("BSTACK_GH_FAILED", f"gh {' '.join(args[:3])} failed: {r.stderr.strip()[:200]}", fix="read the gh error above")
-    return r.stdout
-
-
-def copy_raw(draft, meta):
-    raw = os.path.join(draft, "raw")
-    if os.path.isdir(raw):
-        return
-    tmp = raw + ".tmp"
-    if os.path.isdir(tmp):
-        shutil.rmtree(tmp)
+    tmp = os.path.join(GRIPES, f".{gid}.tmp")
     os.makedirs(tmp)
-    t = meta["transcript"]
-    if os.path.exists(t):
-        shutil.copy2(t, tmp)
-        sub = os.path.join(os.path.dirname(t), meta["session"], "subagents")
-        if os.path.isdir(sub):
-            shutil.copytree(sub, os.path.join(tmp, "subagents"))
-    os.rename(tmp, raw)
+    copy_raw(tmp, t, session)
+    with open(os.path.join(tmp, "summary.md"), "w", encoding="utf-8") as f:
+        f.write("\n".join(body) + "\n")
+    entry = {"id": gid, "at": now(), "sentence": a.sentence, "session": session, "skill": meta["skill"], "trigger": meta["trigger"],
+             "repo": repo, "head": head, "tag": tag}
+    write_json(os.path.join(tmp, "meta.json"), {**entry, "transcript": t, "skill_args": meta["skill_args"], "cwd": meta["cwd"],
+                                                "claude": version, "model": meta["model"]})
+    dest = os.path.join(GRIPES, gid)
+    os.rename(tmp, dest)
+    with open(os.path.join(GRIPES, "index.jsonl"), "a", encoding="utf-8") as f:
+        f.write(json.dumps(entry) + "\n")
+    print(dest)
+    print(open(os.path.join(dest, "summary.md"), encoding="utf-8").read())
 
 
-def find_posted(gid):
-    marker = f"<!-- bstack-gripe:{gid} -->"
-    for issue in json.loads(gh(["issue", "list", "--repo", GRIPE_REPO, "--label", "gripe", "--state", "all", "--limit", "100", "--json", "number,url,body"]) or "[]"):
-        if marker in (issue.get("body") or ""):
-            return issue["url"]
-    return None
-
-
-def cmd_gripe_post(a):
-    draft = a.draft.rstrip("/")
-    gid = os.path.basename(draft)
-    if not os.path.isfile(os.path.join(draft, "issue.md")) or not gid.startswith("draft-"):
-        fail("BSTACK_NO_DRAFT", f"{draft} is not a gripe draft", fix="bstack gripe new \"<sentence>\" makes one")
-    meta_path = os.path.join(draft, "meta.json")
-    meta = read_json(meta_path)
-    copy_raw(draft, meta)
-    url = meta.get("url") or (find_posted(gid) if meta.get("posting") else None)
-    if not url:
-        meta["posting"] = now()
-        write_json(meta_path, meta)
-        body = os.path.join(draft, "issue-final.md")
-        with open(body, "w", encoding="utf-8") as f:
-            f.write(open(os.path.join(draft, "issue.md"), encoding="utf-8").read() + f"\n<!-- bstack-gripe:{gid} -->\n")
-        gh(["label", "create", "gripe", "--repo", GRIPE_REPO, "--color", "B60205", "--description", "harness misfire", "--force"])
-        url = gh(["issue", "create", "--repo", GRIPE_REPO, "--label", "gripe", "--title", meta["title"], "--body-file", body]).strip().splitlines()[-1]
-    meta["url"] = url
-    number = url.rstrip("/").rsplit("/", 1)[-1]
-    meta["issue"] = int(number)
-    write_json(meta_path, meta)
-    done = set(meta.get("comments_posted", []))
-    for c in sorted(x for x in os.listdir(draft) if x.startswith("comment-")):
-        if c in done:
-            continue
-        gh(["issue", "comment", number, "--repo", GRIPE_REPO, "--body-file", os.path.join(draft, c)])
-        done.add(c)
-        meta["comments_posted"] = sorted(done)
-        write_json(meta_path, meta)
-    meta["posted"] = meta.get("posted") or now()
-    write_json(meta_path, meta)
-    dest = os.path.join(GRIPES, number)
-    os.rename(draft, dest)
-    print(f"posted {url}\nraw context: {dest}/raw")
+def closed_gripes():
+    r = subprocess.run(["git", "-C", REPO, "log", "main", "--format=%h%x00%B%x1e"], text=True, capture_output=True)
+    closed = {}
+    for record in r.stdout.split("\x1e") if r.returncode == 0 else []:
+        sha, _, msg = record.strip("\n").partition("\x00")
+        for word in msg.replace(",", " ").split():
+            if word.startswith("gripe-"):
+                closed.setdefault(word.removeprefix("gripe-").strip(".:;)("), sha)
+    return closed
 
 
 def cmd_gripe_list(a):
-    print(gh(["issue", "list", "--repo", GRIPE_REPO, "--label", "gripe", "--state", "open"]).strip() or "no open gripes")
+    idx = os.path.join(GRIPES, "index.jsonl")
+    entries = [json.loads(x) for x in open(idx, encoding="utf-8") if x.strip()] if os.path.exists(idx) else []
+    closed = closed_gripes()
+    shown = 0
+    for e in entries:
+        fix = closed.get(e["id"])
+        if fix and not a.all:
+            continue
+        shown += 1
+        state = f"fixed in {fix}" if fix else "open"
+        print(f"{e['id']}  {state:16}  {e.get('skill') or '-':22}  {e['sentence']}")
+    if not shown:
+        print("no open gripes" if not a.all else "no gripes")
 
 
 def cmd_off(a):
@@ -1086,10 +1037,9 @@ def main(argv):
     p.add_argument("sentence")
     p.add_argument("--transcript")
     p.set_defaults(fn=cmd_gripe_new)
-    p = gr.add_parser("post")
-    p.add_argument("draft")
-    p.set_defaults(fn=cmd_gripe_post)
-    gr.add_parser("list").set_defaults(fn=cmd_gripe_list)
+    p = gr.add_parser("list")
+    p.add_argument("--all", action="store_true")
+    p.set_defaults(fn=cmd_gripe_list)
     a = ap.parse_args(argv)
     try:
         a.fn(a)

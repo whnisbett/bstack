@@ -17,7 +17,7 @@ Read the request and do the one matching row. If none matches, list the rows and
 | try a branch or an edit before installing | give billy `claude --plugin-dir <checkout path>`. That session loads the checkout in place of the installed bstack, under both `/<skill>` and `/bstack:<skill>`. Other sessions keep the installed tag |
 | install, ship the harness | give billy `~/Projects/bstack/install.sh --dry-run` first, then `~/Projects/bstack/install.sh`. Both run from the main checkout with a clean tree |
 | roll back | give billy `~/Projects/bstack/install.sh --rollback` (restores the last backup) or `~/Projects/bstack/install.sh <older tag>` |
-| gripe, the harness misbehaved | invoke `bstack:gripe` with billy's sentence |
+| gripe, the harness misbehaved, open gripes | invoke `bstack:gripe` with billy's sentence, or run `bstack gripe list` |
 | A/B test a skill edit, run a pair, score a pair | invoke `bstack:harness-ab-test` |
 
 install.sh changes `~/.claude`, so hand billy the command and let him run it. Every error it prints starts with a `BSTACK_` code, and the last line of the message is the fix.
