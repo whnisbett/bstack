@@ -1,0 +1,2 @@
+# bin/check runs ruff with this config.
+line-length = 120

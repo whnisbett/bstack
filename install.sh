@@ -23,13 +23,22 @@ for a in "$@"; do
     --dry-run) DRY=1 ;;
     --rollback) ROLLBACK=1 ;;
     --force-home) FORCE_HOME=1 ;;
-    -h|--help) sed -n '2,6p' "$0"; exit 0 ;;
-    -*) echo "unknown flag $a" >&2; exit 2 ;;
+    -h | --help)
+      sed -n '2,6p' "$0"
+      exit 0
+      ;;
+    -*)
+      echo "unknown flag $a" >&2
+      exit 2
+      ;;
     *) TAG=$a ;;
   esac
 done
 
-log() { echo "$*"; echo "$(date -u +%FT%TZ) $*" >> "$LOG"; }
+log() {
+  echo "$*"
+  echo "$(date -u +%FT%TZ) $*" >>"$LOG"
+}
 
 # die CODE "what failed" "safe|not safe" "fix"
 die() {
@@ -39,7 +48,7 @@ die() {
     echo "log: $LOG"
     echo "fix: $4"
   } >&2
-  echo "$(date -u +%FT%TZ) $1 $2" >> "$LOG"
+  echo "$(date -u +%FT%TZ) $1 $2" >>"$LOG"
   exit 1
 }
 
@@ -57,7 +66,7 @@ take_lock() {
     mkdir "$LOCK" || die BSTACK_INSTALL_LOCKED "could not take $LOCK" "safe" "rerun install.sh"
     log "BSTACK_LOCK_STALE_CLEARED: removed a lock left by dead pid ${pid:-unknown}"
   fi
-  echo $$ > "$LOCK/pid"
+  echo $$ >"$LOCK/pid"
   trap 'rm -rf "$LOCK"' EXIT
 }
 
@@ -80,16 +89,16 @@ backup() {
   local d=$BH/backup/$(date +%Y%m%d-%H%M%S)-$$
   mkdir -p "$d/plugins"
   chmod 700 "$BH/backup" "$d"
-  : > "$d/absent"
+  : >"$d/absent"
   for f in $HOME_FILES $REG_FILES; do
     if [ -e "$CH/$f" ] || [ -L "$CH/$f" ]; then
       cp -P "$CH/$f" "$d/$f"
-      if [ -L "$CH/$f" ]; then echo "$f -> $(readlink "$CH/$f")" >> "$d/links"; fi
+      if [ -L "$CH/$f" ]; then echo "$f -> $(readlink "$CH/$f")" >>"$d/links"; fi
     else
-      echo "$f" >> "$d/absent"
+      echo "$f" >>"$d/absent"
     fi
   done
-  if [ -L "$LIVE/current" ]; then readlink "$LIVE/current" > "$d/current.target"; fi
+  if [ -L "$LIVE/current" ]; then readlink "$LIVE/current" >"$d/current.target"; fi
   if [ -f "$BH/CURRENT" ]; then cp "$BH/CURRENT" "$d/CURRENT"; fi
   echo "$d"
 }
@@ -158,8 +167,8 @@ if [ -z "$TAG" ]; then
     [ -z "$(git -C "$REPO" status --porcelain)" ] || die BSTACK_DIRTY_MAIN "main has uncommitted changes" "safe" "commit or discard them, then rerun"
     TAG=live-$(date +%Y%m%d)-$(git -C "$REPO" rev-parse --short=7 HEAD)
     live_tag=$(cat "$BH/CURRENT" 2>/dev/null || true)
-    if [ -n "$live_tag" ] && git -C "$REPO" rev-parse -q --verify "refs/tags/$live_tag" >/dev/null \
-      && git -C "$REPO" diff --quiet "$live_tag" HEAD -- . ':(exclude)CHANGELOG.md'; then
+    if [ -n "$live_tag" ] && git -C "$REPO" rev-parse -q --verify "refs/tags/$live_tag" >/dev/null &&
+      git -C "$REPO" diff --quiet "$live_tag" HEAD -- . ':(exclude)CHANGELOG.md'; then
       TAG=$live_tag
     fi
     if git -C "$REPO" rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
@@ -179,10 +188,10 @@ STAGE=$BH/staging/$TAG
 make_writable_rm "$STAGE"
 mkdir -p "$STAGE"
 git -C "$REPO" archive "$REF" | tar -x -C "$STAGE"
-jq --arg v "$TAG" '.version = $v' "$STAGE/.claude-plugin/plugin.json" > "$STAGE/plugin.json.tmp"
+jq --arg v "$TAG" '.version = $v' "$STAGE/.claude-plugin/plugin.json" >"$STAGE/plugin.json.tmp"
 mv "$STAGE/plugin.json.tmp" "$STAGE/.claude-plugin/plugin.json"
 
-"$CLAUDE" plugin validate "$STAGE" >> "$LOG" 2>&1 || die BSTACK_INVALID_PLUGIN "claude plugin validate failed on $TAG" "safe" "run claude plugin validate $STAGE and fix the errors"
+"$CLAUDE" plugin validate "$STAGE" >>"$LOG" 2>&1 || die BSTACK_INVALID_PLUGIN "claude plugin validate failed on $TAG" "safe" "run claude plugin validate $STAGE and fix the errors"
 
 hook_names() { tr -d '"' | sed -E 's/^[^ ]*\///; s/[ ;].*$//'; }
 dup=$(comm -12 \
@@ -207,8 +216,11 @@ home_diff() {
 PREV=$(cat "$BH/CURRENT" 2>/dev/null || true)
 
 if [ -n "$PREV" ] && [ "$FORCE_HOME" = 0 ] && [ -d "$LIVE/$PREV/home" ]; then
-  if ! home_diff "$LIVE/$PREV/home" > /dev/null; then
-    TAG_SAVE=$TAG; TAG=$PREV; home_diff "$LIVE/$PREV/home" >&2 || true; TAG=$TAG_SAVE
+  if ! home_diff "$LIVE/$PREV/home" >/dev/null; then
+    TAG_SAVE=$TAG
+    TAG=$PREV
+    home_diff "$LIVE/$PREV/home" >&2 || true
+    TAG=$TAG_SAVE
     die BSTACK_HOME_DRIFT "live home files changed since $PREV was installed (diff above, + is what $PREV wrote)" "safe" "copy the change into home/ and commit it, or pass --force-home to drop it"
   fi
 fi
@@ -222,15 +234,15 @@ if [ "$DRY" = 1 ]; then
   exit 0
 fi
 
-if [ "$PREV" = "$TAG" ] && [ "$(readlink "$LIVE/current" 2>/dev/null)" = "$TAG" ] && home_diff "$STAGE/home" > /dev/null; then
+if [ "$PREV" = "$TAG" ] && [ "$(readlink "$LIVE/current" 2>/dev/null)" = "$TAG" ] && home_diff "$STAGE/home" >/dev/null; then
   make_writable_rm "$STAGE"
   log "$TAG is already live, nothing to do"
   exit 0
 fi
 
 B=$(backup)
-echo "backup=$B" > "$STATE"
-: > "$STATE.steps"
+echo "backup=$B" >"$STATE"
+: >"$STATE.steps"
 
 fail() {
   restore "$B"
@@ -239,7 +251,7 @@ fail() {
 }
 
 step_done() {
-  echo "$1" >> "$STATE.steps"
+  echo "$1" >>"$STATE.steps"
   [ "${BSTACK_TEST_CRASH_AFTER:-}" = "$1" ] && kill -9 $$
   [ "${BSTACK_TEST_FAIL_AFTER:-}" = "$1" ] && fail "$1"
   return 0
@@ -278,15 +290,20 @@ step_home() {
 }
 
 step_current() {
-  echo "$TAG" > "$BH/CURRENT.tmp" || return 1
+  echo "$TAG" >"$BH/CURRENT.tmp" || return 1
   mv -f "$BH/CURRENT.tmp" "$BH/CURRENT" || return 1
 }
 
-step_live >> "$LOG" 2>&1 || fail live; step_done live
-swap_link "$TAG" "$LIVE/current" >> "$LOG" 2>&1 || fail link; step_done link
-step_register >> "$LOG" 2>&1 || fail register; step_done register
-step_home >> "$LOG" 2>&1 || fail home; step_done home
-step_current >> "$LOG" 2>&1 || fail current; step_done current
+step_live >>"$LOG" 2>&1 || fail live
+step_done live
+swap_link "$TAG" "$LIVE/current" >>"$LOG" 2>&1 || fail link
+step_done link
+step_register >>"$LOG" 2>&1 || fail register
+step_done register
+step_home >>"$LOG" 2>&1 || fail home
+step_done home
+step_current >>"$LOG" 2>&1 || fail current
+step_done current
 rm -f "$STATE" "$STATE.steps"
 log "installed $TAG (was ${PREV:-none}); backup in $B"
 
@@ -299,7 +316,7 @@ changelog() {
   fi
   entry=$(printf '## %s (%s)\n%s\n' "$TAG" "$(date +%F)" "${since:-- same commit as $PREV}")
   if [ "$(git -C "$REPO" symbolic-ref --short -q HEAD)" = main ] && [ -z "$(git -C "$REPO" status --porcelain)" ]; then
-    printf '\n%s\n' "$entry" >> "$REPO/CHANGELOG.md"
+    printf '\n%s\n' "$entry" >>"$REPO/CHANGELOG.md"
     git -C "$REPO" commit -q -m "CHANGELOG: install $TAG" -- CHANGELOG.md
     log "CHANGELOG.md entry committed on main"
   else
@@ -311,9 +328,16 @@ changelog
 
 prune() {
   local keep t
-  keep=$( (echo "$TAG"; echo "$PREV"; ls -1t "$LIVE" | grep '^live-' | head -3) | sort -u)
+  keep=$( (
+    echo "$TAG"
+    echo "$PREV"
+    ls -1t "$LIVE" | grep '^live-' | head -3
+  ) | sort -u)
   for t in $(ls -1 "$LIVE" | grep '^live-'); do
-    echo "$keep" | grep -qx "$t" || { make_writable_rm "$LIVE/$t"; log "removed old live tag $t"; }
+    echo "$keep" | grep -qx "$t" || {
+      make_writable_rm "$LIVE/$t"
+      log "removed old live tag $t"
+    }
   done
   find "$BH/backup" -mindepth 1 -maxdepth 1 -type d -mtime +30 -exec rm -rf {} + 2>/dev/null || true
 }

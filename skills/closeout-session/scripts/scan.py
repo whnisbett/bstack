@@ -46,12 +46,14 @@ def session_files(root):
             p = os.path.join(dirpath, name)
             if os.path.islink(p) or os.path.getsize(p) > MAX_HASH_BYTES:
                 continue
-            out.append({
-                "path": p,
-                "rel": os.path.relpath(p, root),
-                "bytes": os.path.getsize(p),
-                "sha256": sha256(p),
-            })
+            out.append(
+                {
+                    "path": p,
+                    "rel": os.path.relpath(p, root),
+                    "bytes": os.path.getsize(p),
+                    "sha256": sha256(p),
+                }
+            )
     return out
 
 
@@ -85,9 +87,10 @@ def path_references(session_root):
             continue
         for needle in needles:
             r = subprocess.run(
-                ["grep", "-rIl", "--exclude-dir=.git", "--exclude-dir=node_modules",
-                 needle, root],
-                capture_output=True, text=True, check=False,
+                ["grep", "-rIl", "--exclude-dir=.git", "--exclude-dir=node_modules", needle, root],
+                capture_output=True,
+                text=True,
+                check=False,
             )
             for line in r.stdout.splitlines():
                 if line and line not in hits:
@@ -97,8 +100,7 @@ def path_references(session_root):
 
 def git_state(root):
     def run(*args):
-        return subprocess.run(["git", "-C", root, *args],
-                              capture_output=True, text=True, check=False)
+        return subprocess.run(["git", "-C", root, *args], capture_output=True, text=True, check=False)
 
     if run("rev-parse", "--git-dir").returncode != 0:
         return {"is_repo": False}
@@ -106,8 +108,7 @@ def git_state(root):
     remotes = run("remote").stdout.split()
     unpushed = []
     if remotes:
-        unpushed = run("log", "--branches", "--not", "--remotes",
-                       "--oneline").stdout.splitlines()
+        unpushed = run("log", "--branches", "--not", "--remotes", "--oneline").stdout.splitlines()
     local_commits = run("log", "--oneline").stdout.splitlines()
     return {
         "is_repo": True,
@@ -120,8 +121,7 @@ def git_state(root):
 
 def main():
     if len(sys.argv) != 2 or not os.path.isdir(sys.argv[1]):
-        print("usage: scan.py <session-root> (must be an existing directory)",
-              file=sys.stderr)
+        print("usage: scan.py <session-root> (must be an existing directory)", file=sys.stderr)
         raise SystemExit(2)
     root = os.path.realpath(sys.argv[1])
     durable = durable_hashes()
@@ -131,13 +131,18 @@ def main():
         f["durable_copies"] = copies
         f["orphan"] = not copies
         files.append(f)
-    print(json.dumps({
-        "session_root": root,
-        "files": files,
-        "orphans": [f["rel"] for f in files if f["orphan"]],
-        "references_to_session_path": path_references(root),
-        "git": git_state(root),
-    }, indent=1))
+    print(
+        json.dumps(
+            {
+                "session_root": root,
+                "files": files,
+                "orphans": [f["rel"] for f in files if f["orphan"]],
+                "references_to_session_path": path_references(root),
+                "git": git_state(root),
+            },
+            indent=1,
+        )
+    )
 
 
 if __name__ == "__main__":
