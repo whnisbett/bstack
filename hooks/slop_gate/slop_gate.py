@@ -9,6 +9,7 @@ Blocking findings exit 2 at Stop with a short message, at most 2 re-entries per 
 SLOP_GATE=off or SLOP_GATE_NESTED=1 turns every hook into a no-op. Data lives in
 $SLOP_GATE_HOME (default ~/.bstack/slop-gate). Spec: design doc "Recommended Approach".
 """
+
 import fcntl
 import json
 import os
@@ -39,19 +40,33 @@ JUSTIFY = re.compile(r"slop-justify:\s*(S\d+)\s+(\S.*)", re.I)
 SECRET_CONTENT = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----|\bAKIA[0-9A-Z]{16}\b|\bsk-[A-Za-z0-9_-]{20,}")
 SECRET_TEXT = re.compile(r"((?:key|token|secret|password)\w*\s*[=:]\s*)\S+|\b[A-Za-z0-9+/_-]{32,}\b", re.I)
 RULE_NAMES = {
-    "F401": "unused import", "F841": "unused local variable", "ARG001": "unused function argument",
-    "ARG002": "unused method argument", "BLE001": "broad except", "S110": "except-pass",
-    "S112": "except-continue", "RUF100": "unused noqa",
-    "SLOP-FB-GETATTR": "getattr with a default", "SLOP-FB-OR-EMPTY": "`or {}`/`or []` fallback",
-    "SLOP-FB-HASATTR": "hasattr probe", "SLOP-FB-EXCEPT-DEFAULT": "except that returns a default",
+    "F401": "unused import",
+    "F841": "unused local variable",
+    "ARG001": "unused function argument",
+    "ARG002": "unused method argument",
+    "BLE001": "broad except",
+    "S110": "except-pass",
+    "S112": "except-continue",
+    "RUF100": "unused noqa",
+    "SLOP-FB-GETATTR": "getattr with a default",
+    "SLOP-FB-OR-EMPTY": "`or {}`/`or []` fallback",
+    "SLOP-FB-HASATTR": "hasattr probe",
+    "SLOP-FB-EXCEPT-DEFAULT": "except that returns a default",
     "SLOP-FB-ISINSTANCE-TYPED": "isinstance on a parameter its type hint already fixes",
-    "SLOP-FB-TS-NULLISH-EMPTY": "`?? {}`/`?? []` fallback", "SLOP-FB-TS-EMPTY-CATCH": "empty catch",
-    "SLOP-NC-DATE": "date in a comment", "SLOP-NC-TICKET": "ticket ID in a comment",
-    "SLOP-NC-NAME": "person's name in a comment", "SLOP-NC-BANNER": "banner comment",
-    "SLOP-NC-AGENT": "agent note in a comment", "SLOP-NC-HISTORY": "change history in a comment",
-    "SLOP-GG-NOQA": "noqa without a reason", "SLOP-GG-TYPE-IGNORE": "type: ignore without a reason",
-    "SLOP-GG-TS-IGNORE": "@ts-ignore without a reason", "SLOP-GG-ESLINT-DISABLE": "eslint-disable without a reason",
-    "SLOP-GG-SKIP": "skipped test", "SLOP-GG-DELETED-ASSERT": "deleted asserts",
+    "SLOP-FB-TS-NULLISH-EMPTY": "`?? {}`/`?? []` fallback",
+    "SLOP-FB-TS-EMPTY-CATCH": "empty catch",
+    "SLOP-NC-DATE": "date in a comment",
+    "SLOP-NC-TICKET": "ticket ID in a comment",
+    "SLOP-NC-NAME": "person's name in a comment",
+    "SLOP-NC-BANNER": "banner comment",
+    "SLOP-NC-AGENT": "agent note in a comment",
+    "SLOP-NC-HISTORY": "change history in a comment",
+    "SLOP-GG-NOQA": "noqa without a reason",
+    "SLOP-GG-TYPE-IGNORE": "type: ignore without a reason",
+    "SLOP-GG-TS-IGNORE": "@ts-ignore without a reason",
+    "SLOP-GG-ESLINT-DISABLE": "eslint-disable without a reason",
+    "SLOP-GG-SKIP": "skipped test",
+    "SLOP-GG-DELETED-ASSERT": "deleted asserts",
     "SLOP-GG-CI-CONFIG": "CI or coverage config change",
 }
 DEFAULT_CONFIG = """# slop-gate config. Modes: advisory | blocking | off. Promotion and demotion are edits here.
@@ -107,14 +122,27 @@ def log_error(where):
 
 # ---------- session state ----------
 
+
 def state_path(sid):
     return home() / "state" / f"{re.sub(r'[^A-Za-z0-9_-]', '_', sid)}.json"
 
 
 def empty_state():
-    return {"schema_version": SCHEMA_VERSION, "turn_id": 0, "prompts": [], "bases": {}, "touched": [],
-            "critic_touched": [], "reentries": 0, "short_ids": {}, "next_id": 1, "justified": {},
-            "reported": [], "open": [], "notices": []}
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "turn_id": 0,
+        "prompts": [],
+        "bases": {},
+        "touched": [],
+        "critic_touched": [],
+        "reentries": 0,
+        "short_ids": {},
+        "next_id": 1,
+        "justified": {},
+        "reported": [],
+        "open": [],
+        "notices": [],
+    }
 
 
 @contextmanager
@@ -134,6 +162,7 @@ def session_state(sid):
 
 
 # ---------- hooks ----------
+
 
 def hook_prompt(inp):
     with session_state(inp["session_id"]) as s:
@@ -231,7 +260,9 @@ def _transcript_tail(path):
 
 def repo_root(cwd):
     try:
-        r = subprocess.run(["git", "-C", cwd, "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=2)
+        r = subprocess.run(
+            ["git", "-C", cwd, "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=2
+        )
     except subprocess.TimeoutExpired:
         return None
     return r.stdout.strip() if r.returncode == 0 else None
@@ -286,8 +317,11 @@ def render(blocking, extra):
     for sid, f in blocking:
         where = f"{f.file}:{f.line}" if f.line else f.file
         text = matched_text(f.file, f.line) if f.line else ""
-        lines.append(f"{sid} {where} {f.rule} ({RULE_NAMES.get(f.rule, f.rule)})"
-                     + (f": `{text}`" if text else "") + f". Action: {f.action}.")
+        lines.append(
+            f"{sid} {where} {f.rule} ({RULE_NAMES.get(f.rule, f.rule)})"
+            + (f": `{text}`" if text else "")
+            + f". Action: {f.action}."
+        )
     if extra:
         lines.append(f"+{extra} more in {home() / 'findings.jsonl'}")
     lines.append("To keep a finding, reply: slop-justify: <ID> <reason>")
@@ -310,8 +344,16 @@ def hook_stop(inp):
                 h = next((h for h, i in s["short_ids"].items() if i == m.group(1).upper()), None)
                 if h and h not in s["justified"]:
                     s["justified"][h] = m.group(2)[:200]
-                    log({"event": "outcome", "session_id": sid, "id": m.group(1).upper(), "hash": h,
-                         "outcome": "justified", "reason": s["justified"][h]})
+                    log(
+                        {
+                            "event": "outcome",
+                            "session_id": sid,
+                            "id": m.group(1).upper(),
+                            "hash": h,
+                            "outcome": "justified",
+                            "reason": s["justified"][h],
+                        }
+                    )
         except ValueError as e:
             log({"event": "gate_error", "reason": "transcript_parse", "detail": str(e), "session_id": sid})
         names = list(cfg.get("names", {}).get("roster", [])) + (slop_check.repo_authors(root) if root else [])
@@ -339,9 +381,20 @@ def hook_stop(inp):
                     s["open"].append(f.hash)
             if f.hash not in s["reported"]:
                 s["reported"].append(f.hash)
-                log({"event": "finding", "session_id": sid, "turn_id": s["turn_id"], "repo": root or "",
-                     "model_id": model, "id": ident, "mode": mode, "outcome": outcome, "duration_ms": ms,
-                     **asdict(f)})
+                log(
+                    {
+                        "event": "finding",
+                        "session_id": sid,
+                        "turn_id": s["turn_id"],
+                        "repo": root or "",
+                        "model_id": model,
+                        "id": ident,
+                        "mode": mode,
+                        "outcome": outcome,
+                        "duration_ms": ms,
+                        **asdict(f),
+                    }
+                )
         if root:
             missed = uncaptured(root, s["touched"])
             if missed:
@@ -350,9 +403,17 @@ def hook_stop(inp):
             return 0
         if s["reentries"] >= MAX_REENTRIES:
             for ident, f in blocking:
-                log({"event": "outcome", "session_id": sid, "id": ident, "hash": f.hash, "outcome": "unresolved_at_cap"})
-            print(json.dumps({"systemMessage": f"slop-gate: {len(blocking)} blocking findings unresolved after "
-                                               f"{MAX_REENTRIES} retries; run slop_gate.py status"}))
+                log(
+                    {"event": "outcome", "session_id": sid, "id": ident, "hash": f.hash, "outcome": "unresolved_at_cap"}
+                )
+            print(
+                json.dumps(
+                    {
+                        "systemMessage": f"slop-gate: {len(blocking)} blocking findings unresolved after "
+                        f"{MAX_REENTRIES} retries; run slop_gate.py status"
+                    }
+                )
+            )
             return 0
         s["reentries"] += 1
         print(render(blocking[:MAX_MESSAGE], max(0, len(blocking) - MAX_MESSAGE)), file=sys.stderr)
@@ -374,8 +435,7 @@ def hook_session_end(inp):
     return 0
 
 
-HOOKS = {"prompt": hook_prompt, "pre": hook_pre, "post": hook_post, "stop": hook_stop,
-         "session-end": hook_session_end}
+HOOKS = {"prompt": hook_prompt, "pre": hook_pre, "post": hook_post, "stop": hook_stop, "session-end": hook_session_end}
 
 
 def run_hook(name, stdin):
@@ -392,6 +452,7 @@ def run_hook(name, stdin):
 
 
 # ---------- operator commands ----------
+
 
 def sweep_state():
     d = home() / "state"
@@ -419,8 +480,12 @@ def doctor():
         cfg.write_text(DEFAULT_CONFIG)
     line(True, f"config {cfg}")
     line(subprocess.run(["which", "ruff"], capture_output=True).returncode == 0, "ruff on PATH", "uv tool install ruff")
-    ts = subprocess.run(["node", str(Path(__file__).parent / "ts_comments.cjs"), ".", slop_check.npm_global_root()],
-                        input="// x\n", capture_output=True, text=True)
+    ts = subprocess.run(
+        ["node", str(Path(__file__).parent / "ts_comments.cjs"), ".", slop_check.npm_global_root()],
+        input="// x\n",
+        capture_output=True,
+        text=True,
+    )
     line(ts.returncode == 0, "typescript scanner (TS comment checks)", "npm install -g typescript")
     hooks = Path(__file__).parent.parent / "hooks.json"
     line(hooks.exists() and "slop_gate" in hooks.read_text(), f"hooks registered in {hooks}", "add the slop_gate hooks")

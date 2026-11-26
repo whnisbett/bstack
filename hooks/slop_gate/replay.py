@@ -10,6 +10,7 @@ one commit never land on both sides. Promotion bar, per rule (design "Rollout"):
 bound >= 0.60 on 50 labels and <= 0.3 findings per Claude commit. Whole-change rules (deleted
 asserts, CI config) need full context and are measured live, so the replay skips them.
 """
+
 import argparse
 import json
 import math
@@ -25,10 +26,24 @@ sys.path.insert(0, str(Path(__file__).parent))
 import slop_check  # noqa: E402  (sibling module, path set above)
 
 REPLAY_RULES = tuple(r for r in slop_check.CATEGORY) + (
-    "SLOP-FB-GETATTR", "SLOP-FB-OR-EMPTY", "SLOP-FB-HASATTR", "SLOP-FB-EXCEPT-DEFAULT",
-    "SLOP-FB-ISINSTANCE-TYPED", "SLOP-FB-TS-NULLISH-EMPTY", "SLOP-FB-TS-EMPTY-CATCH",
-    "SLOP-NC-DATE", "SLOP-NC-TICKET", "SLOP-NC-NAME", "SLOP-NC-BANNER", "SLOP-NC-AGENT", "SLOP-NC-HISTORY",
-    "SLOP-GG-NOQA", "SLOP-GG-TYPE-IGNORE", "SLOP-GG-TS-IGNORE", "SLOP-GG-ESLINT-DISABLE", "SLOP-GG-SKIP",
+    "SLOP-FB-GETATTR",
+    "SLOP-FB-OR-EMPTY",
+    "SLOP-FB-HASATTR",
+    "SLOP-FB-EXCEPT-DEFAULT",
+    "SLOP-FB-ISINSTANCE-TYPED",
+    "SLOP-FB-TS-NULLISH-EMPTY",
+    "SLOP-FB-TS-EMPTY-CATCH",
+    "SLOP-NC-DATE",
+    "SLOP-NC-TICKET",
+    "SLOP-NC-NAME",
+    "SLOP-NC-BANNER",
+    "SLOP-NC-AGENT",
+    "SLOP-NC-HISTORY",
+    "SLOP-GG-NOQA",
+    "SLOP-GG-TYPE-IGNORE",
+    "SLOP-GG-TS-IGNORE",
+    "SLOP-GG-ESLINT-DISABLE",
+    "SLOP-GG-SKIP",
 )
 LABELS_NEEDED = 50
 BAR_LOWER = 0.60
@@ -49,8 +64,19 @@ def default_ref(repo):
 
 
 def claude_commits(repo, days, ref):
-    out = git(repo, "log", ref, "--no-merges", f"--since={days}.days", "-i",
-              "--grep=Co-Authored-By: Claude", "--format=%H") or ""
+    out = (
+        git(
+            repo,
+            "log",
+            ref,
+            "--no-merges",
+            f"--since={days}.days",
+            "-i",
+            "--grep=Co-Authored-By: Claude",
+            "--format=%H",
+        )
+        or ""
+    )
     return out.split()
 
 
@@ -73,14 +99,18 @@ def run(repo, out_dir, days, jobs, seed=20261126):
     shas = claude_commits(repo, days, ref)
     rng = random.Random(seed)
     holdout = set(rng.sample(shas, len(shas) // 3))
-    (out / "holdout.json").write_text(json.dumps({"repo": repo, "ref": ref, "seed": seed,
-                                               "commits": sorted(holdout)}))
+    (out / "holdout.json").write_text(json.dumps({"repo": repo, "ref": ref, "seed": seed, "commits": sorted(holdout)}))
     names = slop_check.repo_authors(repo)
     errors = 0
-    with ProcessPoolExecutor(jobs) as pool, open(out / "flags.jsonl", "w") as ff, open(out / "commits.jsonl", "w") as cf:
+    with (
+        ProcessPoolExecutor(jobs) as pool,
+        open(out / "flags.jsonl", "w") as ff,
+        open(out / "commits.jsonl", "w") as cf,
+    ):
         for sha, found, err in pool.map(one_commit, [(repo, s, names) for s in shas], chunksize=4):
-            cf.write(json.dumps({"sha": sha, "holdout": sha in holdout, "error": err,
-                                 "flags": len(found or [])}) + "\n")
+            cf.write(
+                json.dumps({"sha": sha, "holdout": sha in holdout, "error": err, "flags": len(found or [])}) + "\n"
+            )
             errors += bool(err)
             for f in found or []:
                 ff.write(json.dumps({"repo": repo, "sha": sha, "holdout": sha in holdout, **f}) + "\n")
@@ -110,7 +140,9 @@ def sample(out_dirs, label_dir, rules, n, per_commit_cap=3, seed=7):
         with open(path, "w") as fh:
             for f in pool[:n]:
                 fh.write(json.dumps(f) + "\n")
-        print(f"{rule}: {len(pool)} holdout flags (max {per_commit_cap} per commit), {min(n, len(pool))} queued in {path}")
+        print(
+            f"{rule}: {len(pool)} holdout flags (max {per_commit_cap} per commit), {min(n, len(pool))} queued in {path}"
+        )
 
 
 def wilson_lower(k, n, z=1.96):
@@ -171,8 +203,11 @@ def check_labels(label_dir, out=None):
             lost.append(r)
     print(f"{'rule':26} {'slop kept':>9} {'slop lost':>9} {'clean silenced':>14} {'clean firing':>12}", file=out)
     for rule in sorted({r["rule"] for r in rows}):
-        print(f"{rule:26} {tally[(rule, 'slop', True)]:9} {tally[(rule, 'slop', False)]:9} "
-              f"{tally[(rule, 'clean', False)]:14} {tally[(rule, 'clean', True)]:12}", file=out)
+        print(
+            f"{rule:26} {tally[(rule, 'slop', True)]:9} {tally[(rule, 'slop', False)]:9} "
+            f"{tally[(rule, 'clean', False)]:14} {tally[(rule, 'clean', True)]:12}",
+            file=out,
+        )
     for r in lost:
         print(f"LOST {r['rule']} {Path(r['repo']).name} {r['sha'][:9]} {r['file']}:{r['line']}", file=out)
     return len(lost)

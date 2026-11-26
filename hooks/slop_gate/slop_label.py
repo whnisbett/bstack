@@ -10,6 +10,7 @@ row. `unsure` rows are kept but don't count, so the next row in the queue replac
 Spike input: <tasks_dir>/<id>/label_item.json with keys correction, arms {critic, control}.
 Labels are appended to <tasks_dir>/labels.jsonl; a task and arm already labeled is skipped.
 """
+
 import argparse
 import json
 import random
@@ -50,8 +51,7 @@ def spike(tasks_dir, read=input, out=sys.stdout, seed=None):
     labels_path = tasks_dir / "labels.jsonl"
     done = load_labels(labels_path)
     rng = random.Random(seed)
-    todo = [(t, item) for t, item in items(tasks_dir)
-            if any((t, arm) not in done for arm in item["arms"])]
+    todo = [(t, item) for t, item in items(tasks_dir) if any((t, arm) not in done for arm in item["arms"])]
     print(f"{len(todo)} tasks to label", file=out)
     for n, (task, item) in enumerate(todo, 1):
         arms = [a for a in item["arms"] if (task, a) not in done]
@@ -63,8 +63,17 @@ def spike(tasks_dir, read=input, out=sys.stdout, seed=None):
             if a == "q":
                 return
             with labels_path.open("a") as f:
-                f.write(json.dumps({"task": task, "arm": arm, "label": "yes" if a == "y" else "no",
-                                    "ts": time.strftime("%Y-%m-%dT%H:%M:%S")}) + "\n")
+                f.write(
+                    json.dumps(
+                        {
+                            "task": task,
+                            "arm": arm,
+                            "label": "yes" if a == "y" else "no",
+                            "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                        }
+                    )
+                    + "\n"
+                )
 
 
 def decide(labels, n_tasks):
@@ -94,8 +103,9 @@ def flag_context(row):
     """The flagged line with CONTEXT lines either side, read from the commit (git show)."""
     if not row.get("line"):
         return f"  {row['file']} (whole-change finding)"
-    r = subprocess.run(["git", "-C", row["repo"], "show", f"{row['sha']}:{row['file']}"],
-                       capture_output=True, text=True)
+    r = subprocess.run(
+        ["git", "-C", row["repo"], "show", f"{row['sha']}:{row['file']}"], capture_output=True, text=True
+    )
     lines = r.stdout.splitlines()
     lo, hi = max(0, row["line"] - 1 - CONTEXT), min(len(lines), row["line"] + CONTEXT)
     return "\n".join(f"{'>>' if i + 1 == row['line'] else '  '} {i + 1:5} {lines[i]}" for i in range(lo, hi))
@@ -113,8 +123,11 @@ def replay(label_dir, only=None, read=input, out=sys.stdout):
                 break
             if row.get("label"):
                 continue
-            print(f"\n=== {check} {counted}/{REPLAY_NEEDED}  {row['rule']}  {Path(row['repo']).name} "
-                  f"{row['sha'][:9]} {row['file']}:{row['line']}\n{flag_context(row)}", file=out)
+            print(
+                f"\n=== {check} {counted}/{REPLAY_NEEDED}  {row['rule']}  {Path(row['repo']).name} "
+                f"{row['sha'][:9]} {row['file']}:{row['line']}\n{flag_context(row)}",
+                file=out,
+            )
             a = ""
             while a not in ("s", "c", "u", "q"):
                 a = read("slop / clean / unsure / quit [s/c/u/q] ").strip().lower()

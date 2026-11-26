@@ -4,6 +4,7 @@ Usage: critic.py --prompts FILE --diff FILE --repo DIR [--model sonnet]
 Prints {"candidates": [...], "error": null | "<reason>"} as JSON. Spec: design doc
 "Phase 2: deletion critic" (~/.gstack/projects/angry-papyrus-332462e9/billy-main-design-20261126-103211.md).
 """
+
 import argparse
 import json
 import os
@@ -63,7 +64,7 @@ def _json_object(text):
     start, end = text.find("{"), text.rfind("}")
     if start < 0 or end <= start:
         raise ValueError("no JSON object in critic output")
-    return json.loads(text[start:end + 1])
+    return json.loads(text[start : end + 1])
 
 
 def validate(text, touched):
@@ -87,13 +88,29 @@ def validate(text, touched):
 
 
 def run(prompts, diff, repo, model="sonnet", timeout=120):
-    cmd = ["claude", "-p", "--model", model, "--output-format", "json", "--no-session-persistence",
-           "--setting-sources", "project", "--strict-mcp-config", "--permission-mode", "dontAsk",
-           "--allowedTools", READ_ONLY_TOOLS, "--disallowedTools", "Edit,Write,MultiEdit,NotebookEdit"]
+    cmd = [
+        "claude",
+        "-p",
+        "--model",
+        model,
+        "--output-format",
+        "json",
+        "--no-session-persistence",
+        "--setting-sources",
+        "project",
+        "--strict-mcp-config",
+        "--permission-mode",
+        "dontAsk",
+        "--allowedTools",
+        READ_ONLY_TOOLS,
+        "--disallowedTools",
+        "Edit,Write,MultiEdit,NotebookEdit",
+    ]
     env = {**os.environ, "SLOP_GATE_NESTED": "1"}
     try:
-        r = subprocess.run(cmd, input=build_prompt(prompts, diff), cwd=repo, capture_output=True,
-                           text=True, env=env, timeout=timeout)
+        r = subprocess.run(
+            cmd, input=build_prompt(prompts, diff), cwd=repo, capture_output=True, text=True, env=env, timeout=timeout
+        )
         envelope = json.loads(r.stdout)
         cands = validate(envelope.get("result", ""), touched_paths(diff))
         return {"candidates": cands, "error": None, "cost_usd": envelope.get("total_cost_usd")}

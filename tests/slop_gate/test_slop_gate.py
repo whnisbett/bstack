@@ -1,4 +1,5 @@
 """Hook state machine and rule engine. Run: uv run --with pytest pytest tests/slop_gate"""
+
 import json
 import os
 import subprocess
@@ -32,8 +33,13 @@ def gate(tmp_path, monkeypatch):
 
         def hook(self, name, extra=None, env=None):
             inp = {"session_id": self.sid, "cwd": str(work), **(extra or {})}
-            r = subprocess.run([sys.executable, str(GATE / "slop_gate.py"), name], input=json.dumps(inp),
-                               capture_output=True, text=True, env={**os.environ, **(env or {})})
+            r = subprocess.run(
+                [sys.executable, str(GATE / "slop_gate.py"), name],
+                input=json.dumps(inp),
+                capture_output=True,
+                text=True,
+                env={**os.environ, **(env or {})},
+            )
             return r
 
         def prompt(self, text="do it"):
@@ -71,6 +77,7 @@ def rules(pairs, **kw):
 
 # ---------- engine ----------
 
+
 def test_fixture_fires_every_rule_once():
     r = subprocess.run([sys.executable, str(GATE / "slop_check.py"), "--fixture"], capture_output=True, text=True)
     assert r.returncode == 1
@@ -97,8 +104,10 @@ def test_move_between_touched_files_is_not_new():
 
 
 def test_uv_header_and_sql_string_are_not_comments():
-    text = ('# /// script\n# requires-python = ">=3.12"\n# dependencies = ["ruff"]\n# ///\n'
-            'SQL = """\n-- loaded 2026-11-26 for OBS-12\nSELECT 1\n"""\nprint(SQL)\n')
+    text = (
+        '# /// script\n# requires-python = ">=3.12"\n# dependencies = ["ruff"]\n# ///\n'
+        'SQL = """\n-- loaded 2026-11-26 for OBS-12\nSELECT 1\n"""\nprint(SQL)\n'
+    )
     assert rules([("s.py", None, text)]) == []
 
 
@@ -111,8 +120,10 @@ def test_docstring_with_date_is_flagged_and_plain_docstring_is_not():
 
 def test_init_reexport_and_arg002_override_are_exempt():
     init = "from .mod import thing\n"
-    cls = ("from base import Base\n\n\nclass Impl(Base):\n    def run(self, x):\n        return 1\n\n"
-           "    def __exit__(self, a, b, c):\n        return None\n")
+    cls = (
+        "from base import Base\n\n\nclass Impl(Base):\n    def run(self, x):\n        return 1\n\n"
+        "    def __exit__(self, a, b, c):\n        return None\n"
+    )
     assert rules([("pkg/__init__.py", None, init), ("pkg/impl.py", None, cls)]) == []
 
 
@@ -131,6 +142,7 @@ def test_secret_paths_are_never_checked():
 
 
 # ---------- hooks ----------
+
 
 def test_transient_import_across_two_edits_gives_no_finding(gate):
     gate.prompt()
@@ -204,8 +216,10 @@ def test_new_prompt_resets_turn(gate):
 def test_parallel_post_hooks_record_both_paths(gate):
     gate.prompt()
     paths = [str(gate.work / f"f{i}.py") for i in range(8)]
-    threads = [threading.Thread(target=gate.hook, args=("post", {"tool_name": "Edit", "tool_input": {"file_path": p}}))
-               for p in paths]
+    threads = [
+        threading.Thread(target=gate.hook, args=("post", {"tool_name": "Edit", "tool_input": {"file_path": p}}))
+        for p in paths
+    ]
     for t in threads:
         t.start()
     for t in threads:
@@ -215,8 +229,9 @@ def test_parallel_post_hooks_record_both_paths(gate):
 
 @pytest.mark.parametrize("name", ["prompt", "pre", "post", "stop", "session-end"])
 def test_malformed_input_exits_0_and_writes_error(gate, name):
-    r = subprocess.run([sys.executable, str(GATE / "slop_gate.py"), name], input="{not json",
-                       capture_output=True, text=True)
+    r = subprocess.run(
+        [sys.executable, str(GATE / "slop_gate.py"), name], input="{not json", capture_output=True, text=True
+    )
     assert r.returncode == 0
     assert len(list((gate.home / "errors").iterdir())) == 1
 
@@ -237,8 +252,13 @@ def test_justification_read_from_recorded_transcript(gate):
     gate.edit("m.py", 'def f(x):\n    return getattr(x, "a", None)\n')
     assert gate.stop().returncode == 2
     transcript = gate.work / "t.jsonl"
-    msg = {"type": "assistant", "message": {"model": "claude-opus-5-5", "content": [
-        {"type": "text", "text": "slop-justify: S1 the attribute is optional upstream"}]}}
+    msg = {
+        "type": "assistant",
+        "message": {
+            "model": "claude-opus-5-5",
+            "content": [{"type": "text", "text": "slop-justify: S1 the attribute is optional upstream"}],
+        },
+    }
     transcript.write_text(json.dumps({"type": "user"}) + "\n" + json.dumps(msg) + "\n")
     assert gate.hook("stop", {"transcript_path": str(transcript), "stop_hook_active": True}).returncode == 0
     assert gate.findings("outcome")[0]["reason"] == "the attribute is optional upstream"
@@ -259,16 +279,25 @@ def test_session_end_deletes_state(gate):
 
 # ---------- critic and labels ----------
 
+
 def test_critic_output_validation():
     touched = {"src/a.py"}
     good = {"path": "src/a.py", "line": 3, "tag": "unneeded field or state", "existing": "", "reason": "nobody asked"}
-    out = critic.validate("Here you go:\n" + json.dumps({"candidates": [
-        good,
-        {**good, "path": "other.py"},
-        {**good, "tag": "made up"},
-        {**good, "line": "3"},
-        {**good, "reason": "x" * 201},
-    ]}), touched)
+    out = critic.validate(
+        "Here you go:\n"
+        + json.dumps(
+            {
+                "candidates": [
+                    good,
+                    {**good, "path": "other.py"},
+                    {**good, "tag": "made up"},
+                    {**good, "line": "3"},
+                    {**good, "reason": "x" * 201},
+                ]
+            }
+        ),
+        touched,
+    )
     assert out == [good]
     with pytest.raises(ValueError):
         critic.validate("no json at all", touched)
@@ -292,6 +321,7 @@ def test_spike_decision_rules():
             d[(f"t{i}", "critic")] = "yes" if i < critic_yes else "no"
             d[(f"t{i}", "control")] = "yes" if i < control_yes else "no"
         return d
+
     assert slop_label.decide(labels(14, 0), 30)[2] == "drop critic"
     assert slop_label.decide(labels(15, 15), 30)[2] == "separate scope-agreement plan"
     assert slop_label.decide(labels(15, 14), 30)[2] == "keep critic"
@@ -301,8 +331,9 @@ def test_spike_decision_rules():
 def test_spike_labeling_appends_and_resumes(tmp_path):
     for t in ("a", "b"):
         (tmp_path / t).mkdir()
-        (tmp_path / t / "label_item.json").write_text(json.dumps(
-            {"correction": "too much", "arms": {"critic": "- x", "control": "Will build"}}))
+        (tmp_path / t / "label_item.json").write_text(
+            json.dumps({"correction": "too much", "arms": {"critic": "- x", "control": "Will build"}})
+        )
     answers = iter(["y", "n", "q"])
     slop_label.spike(tmp_path, read=lambda _: next(answers), out=open(os.devnull, "w"), seed=1)
     assert len((tmp_path / "labels.jsonl").read_text().splitlines()) == 2
@@ -348,40 +379,49 @@ def test_hasattr_is_flagged():
     assert rules([("h.py", None, 'def f(x):\n    return hasattr(x, "a")\n')]) == ["SLOP-FB-HASATTR"]
 
 
-@pytest.mark.parametrize("body,expected", [
-    ("    except KeyError:\n        return None\n", ["SLOP-FB-EXCEPT-DEFAULT"]),
-    ("    except KeyError:\n        out = {}\n        return out\n", []),
-    ("    except KeyError:\n        x = []\n    return x\n", ["SLOP-FB-EXCEPT-DEFAULT"]),
-    ("    except KeyError as e:\n        raise ValueError(k) from e\n", []),
-    ("    except KeyError:\n        return compute(k)\n", []),
-])
+@pytest.mark.parametrize(
+    "body,expected",
+    [
+        ("    except KeyError:\n        return None\n", ["SLOP-FB-EXCEPT-DEFAULT"]),
+        ("    except KeyError:\n        out = {}\n        return out\n", []),
+        ("    except KeyError:\n        x = []\n    return x\n", ["SLOP-FB-EXCEPT-DEFAULT"]),
+        ("    except KeyError as e:\n        raise ValueError(k) from e\n", []),
+        ("    except KeyError:\n        return compute(k)\n", []),
+    ],
+)
 def test_except_that_falls_back_to_a_default(body, expected):
     text = "def f(d, k):\n    try:\n        return d[k]\n" + body
     assert rules([("e.py", None, text)]) == expected
 
 
-@pytest.mark.parametrize("ret,catch,value,expected", [
-    ("-> int | None", "ValueError", "None", []),
-    ("-> Optional[int]", "(ValueError, KeyError)", "None", []),
-    ("-> int | None", "Exception", "None", ["BLE001", "SLOP-FB-EXCEPT-DEFAULT"]),
-    ("-> int", "ValueError", "None", ["SLOP-FB-EXCEPT-DEFAULT"]),
-    ("", "ValueError", "None", ["SLOP-FB-EXCEPT-DEFAULT"]),
-    ("-> int | None", "ValueError", "0", ["SLOP-FB-EXCEPT-DEFAULT"]),
-])
+@pytest.mark.parametrize(
+    "ret,catch,value,expected",
+    [
+        ("-> int | None", "ValueError", "None", []),
+        ("-> Optional[int]", "(ValueError, KeyError)", "None", []),
+        ("-> int | None", "Exception", "None", ["BLE001", "SLOP-FB-EXCEPT-DEFAULT"]),
+        ("-> int", "ValueError", "None", ["SLOP-FB-EXCEPT-DEFAULT"]),
+        ("", "ValueError", "None", ["SLOP-FB-EXCEPT-DEFAULT"]),
+        ("-> int | None", "ValueError", "0", ["SLOP-FB-EXCEPT-DEFAULT"]),
+    ],
+)
 def test_none_is_allowed_only_when_the_return_hint_says_so(ret, catch, value, expected):
     text = f"def f(s) {ret}:\n    try:\n        return int(s)\n    except {catch}:\n        return {value}\n"
     assert rules([("e.py", None, text)]) == expected
 
 
-@pytest.mark.parametrize("sig,expected", [
-    ("x: str", ["SLOP-FB-ISINSTANCE-TYPED"]),
-    ("x: list[int]", []),
-    ("x: \"str\"", []),
-    ("x: str | None", []),
-    ("x: Optional[str]", []),
-    ("x: Any", []),
-    ("x", []),
-])
+@pytest.mark.parametrize(
+    "sig,expected",
+    [
+        ("x: str", ["SLOP-FB-ISINSTANCE-TYPED"]),
+        ("x: list[int]", []),
+        ('x: "str"', []),
+        ("x: str | None", []),
+        ("x: Optional[str]", []),
+        ("x: Any", []),
+        ("x", []),
+    ],
+)
 def test_isinstance_only_on_concretely_typed_params(sig, expected):
     text = f"def f({sig}):\n    return isinstance(x, str)\n"
     assert rules([("i.py", None, text)]) == expected
@@ -400,15 +440,21 @@ def test_check_labels_reports_kept_and_lost_slop(tmp_path, monkeypatch, capsys):
     (repo / "m.py").write_text("x = 1\n")
     subprocess.run(g + ["add", "-A"], check=True)
     subprocess.run(g + ["commit", "-qm", "base"], check=True)
-    (repo / "m.py").write_text('def f(o):\n    return getattr(o, "a", None)\n\n\ndef g(o):\n    return hasattr(o, "b")\n')
+    (repo / "m.py").write_text(
+        'def f(o):\n    return getattr(o, "a", None)\n\n\ndef g(o):\n    return hasattr(o, "b")\n'
+    )
     subprocess.run(g + ["add", "-A"], check=True)
     subprocess.run(g + ["commit", "-qm", "change"], check=True)
     sha = subprocess.run(g + ["rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     labels = tmp_path / "labels"
     labels.mkdir()
     row = {"repo": str(repo), "sha": sha, "file": "m.py"}
-    (labels / "SLOP-FB-GETATTR.jsonl").write_text(json.dumps({**row, "rule": "SLOP-FB-GETATTR", "line": 2, "label": "slop"}) + "\n")
-    (labels / "SLOP-FB-HASATTR.jsonl").write_text(json.dumps({**row, "rule": "SLOP-FB-HASATTR", "line": 6, "label": "clean"}) + "\n")
+    (labels / "SLOP-FB-GETATTR.jsonl").write_text(
+        json.dumps({**row, "rule": "SLOP-FB-GETATTR", "line": 2, "label": "slop"}) + "\n"
+    )
+    (labels / "SLOP-FB-HASATTR.jsonl").write_text(
+        json.dumps({**row, "rule": "SLOP-FB-HASATTR", "line": 6, "label": "clean"}) + "\n"
+    )
     assert replay.check_labels(labels) == 0
     monkeypatch.setattr(slop_check, "python_rules", lambda *a, **k: [])
     assert replay.check_labels(labels) == 1
@@ -416,22 +462,28 @@ def test_check_labels_reports_kept_and_lost_slop(tmp_path, monkeypatch, capsys):
     assert "LOST SLOP-FB-GETATTR" in out
 
 
-@pytest.mark.parametrize("handler,expected", [
-    ("        logger.warning('bad %s', s)\n        return None\n", []),
-    ("        print('refused', file=sys.stderr)\n        return 1\n", []),
-    ("        warnings.warn('bad')\n        return 0\n", []),
-    ("        return 0\n", ["SLOP-FB-EXCEPT-DEFAULT"]),
-])
+@pytest.mark.parametrize(
+    "handler,expected",
+    [
+        ("        logger.warning('bad %s', s)\n        return None\n", []),
+        ("        print('refused', file=sys.stderr)\n        return 1\n", []),
+        ("        warnings.warn('bad')\n        return 0\n", []),
+        ("        return 0\n", ["SLOP-FB-EXCEPT-DEFAULT"]),
+    ],
+)
 def test_an_except_that_logs_or_prints_is_not_silent(handler, expected):
     text = "def f(s):\n    try:\n        return int(s)\n    except ValueError:\n" + handler
     assert rules([("e.py", None, text)]) == expected
 
 
-@pytest.mark.parametrize("comment,expected", [
-    ("# alice wants this kept", ["SLOP-NC-NAME"]),
-    ("# deploys from the alice-dev branch", []),
-    ("# see ~/.alice_rc", []),
-])
+@pytest.mark.parametrize(
+    "comment,expected",
+    [
+        ("# alice wants this kept", ["SLOP-NC-NAME"]),
+        ("# deploys from the alice-dev branch", []),
+        ("# see ~/.alice_rc", []),
+    ],
+)
 def test_names_inside_hyphenated_words_are_not_flagged(comment, expected):
     text = f"x = 1  {comment}\n"
     assert [f.rule for f in slop_check.check([("n.py", None, text)], names=("alice",))] == expected

@@ -7,6 +7,7 @@ Writes findings as JSON lines. Exit 0 clean, 1 findings, 2 usage error.
 Rules and their IDs: RULES.md. Spec: design doc "Phase 1" and "Build details"
 (~/.gstack/projects/angry-papyrus-332462e9/billy-main-design-20261126-103211.md).
 """
+
 import argparse
 import ast
 import difflib
@@ -27,8 +28,14 @@ HERE = Path(__file__).parent
 MAX_TURN_FILES = 50
 RUFF_RULES = ("F401", "F841", "ARG001", "ARG002", "BLE001", "S110", "S112", "RUF100")
 CATEGORY = {
-    "F401": "dead", "F841": "dead", "ARG001": "dead", "ARG002": "dead",
-    "BLE001": "fallback", "S110": "fallback", "S112": "fallback", "RUF100": "comment",
+    "F401": "dead",
+    "F841": "dead",
+    "ARG001": "dead",
+    "ARG002": "dead",
+    "BLE001": "fallback",
+    "S110": "fallback",
+    "S112": "fallback",
+    "RUF100": "comment",
 }
 CATEGORY_RANK = {"dead": 1, "comment": 4, "fallback": 5, "gaming": 6}
 ACTION = {"dead": "remove", "comment": "remove", "fallback": "justify", "gaming": "test"}
@@ -38,17 +45,24 @@ DATE = re.compile(r"\b20\d\d-[01]\d-[0-3]\d\b|\b\d{1,2}/\d{1,2}/20\d\d\b")
 TICKET = re.compile(r"\b([A-Z][A-Z0-9]{1,9})-\d+\b")
 NOT_TICKETS = {"UTF", "ISO", "SHA", "RFC", "PEP", "CVE", "CP", "WIN", "LATIN", "TLS", "SSL", "HTTP", "MP"}
 BANNER = re.compile(r"([=#*~_\-])\1{4,}")
-AGENT = re.compile(r"\bclaude\b|\bas requested\b|\bper (billy|the user|your request)\b"
-                   r"|\b(billy|the user) (asked|wants|said|requested)\b", re.I)
+AGENT = re.compile(
+    r"\bclaude\b|\bas requested\b|\bper (billy|the user|your request)\b"
+    r"|\b(billy|the user) (asked|wants|said|requested)\b",
+    re.I,
+)
 HISTORY = re.compile(r"\b(used to|no longer|previously|was changed|we changed|now uses|instead of the old)\b", re.I)
 PY_NOQA = re.compile(r"#\s*noqa\b(:\s*[A-Z]+\d+(\s*,\s*[A-Z]+\d+)*)?(?P<rest>.*)$", re.I)
 PY_TYPE_IGNORE = re.compile(r"#\s*type:\s*ignore(\[[^\]]*\])?(?P<rest>.*)$")
 TS_IGNORE = re.compile(r"//\s*@ts-(ignore|expect-error)\b(?P<rest>.*)$")
 ESLINT_DISABLE = re.compile(r"eslint-disable(-next-line|-line)?\b(?P<rest>[^*]*)")
-SKIP = re.compile(r"pytest\.mark\.(skip|xfail)\b|pytest\.skip\(|unittest\.skip|"
-                  r"\b(it|test|describe)\.(only|skip)\(|\bx(it|describe)\(")
+SKIP = re.compile(
+    r"pytest\.mark\.(skip|xfail)\b|pytest\.skip\(|unittest\.skip|"
+    r"\b(it|test|describe)\.(only|skip)\(|\bx(it|describe)\("
+)
 TS_NULLISH_EMPTY = re.compile(r"\?\?\s*(\{\s*\}|\[\s*\])")
-TS_EMPTY_CATCH = re.compile(r"catch\s*(\([^)]*\))?\s*\{\s*\}|\.catch\(\s*\(\s*[^)]*\)\s*=>\s*(\{\s*\}|undefined|null)\s*\)")
+TS_EMPTY_CATCH = re.compile(
+    r"catch\s*(\([^)]*\))?\s*\{\s*\}|\.catch\(\s*\(\s*[^)]*\)\s*=>\s*(\{\s*\}|undefined|null)\s*\)"
+)
 CI_PATH = re.compile(r"(^|/)(\.github/workflows/[^/]+\.ya?ml|\.gitlab-ci\.ya?ml|codecov\.ya?ml|\.coveragerc)$")
 COVERAGE_LINE = re.compile(r"fail_under|cov-fail-under|coverageThreshold|--cov\b")
 
@@ -91,10 +105,16 @@ def finding_hash(path, rule, text):
 
 def is_test_path(path):
     p = PurePosixPath(path)
-    return ("tests" in p.parts or "test" in p.parts or "__tests__" in p.parts
-            or p.name.startswith("test_") or p.stem.endswith("_test")
-            or re.search(r"\.(test|spec)\.[jt]sx?$", p.name) is not None
-            or "fixtures" in p.parts or "fakes" in p.parts)
+    return (
+        "tests" in p.parts
+        or "test" in p.parts
+        or "__tests__" in p.parts
+        or p.name.startswith("test_")
+        or p.stem.endswith("_test")
+        or re.search(r"\.(test|spec)\.[jt]sx?$", p.name) is not None
+        or "fixtures" in p.parts
+        or "fakes" in p.parts
+    )
 
 
 def is_python(path):
@@ -107,9 +127,20 @@ def is_ts(path):
 
 # ---------- Python ----------
 
+
 def ruff(path, text, select=RUFF_RULES):
-    cmd = ["ruff", "check", "--isolated", "--select", ",".join(select), "--output-format", "json",
-           "--stdin-filename", path, "-"]
+    cmd = [
+        "ruff",
+        "check",
+        "--isolated",
+        "--select",
+        ",".join(select),
+        "--output-format",
+        "json",
+        "--stdin-filename",
+        path,
+        "-",
+    ]
     r = subprocess.run(cmd, input=text, capture_output=True, text=True, timeout=30)
     if r.returncode not in (0, 1):
         raise RuntimeError(f"ruff failed on {path}: {r.stderr[:200]}")
@@ -130,13 +161,18 @@ def _arg002_exempt(tree):
     for cls in local.values():
         bases = [b.id if isinstance(b, ast.Name) else getattr(b, "attr", None) for b in cls.bases]
         unknown_base = any(b not in local and b not in (None, "object") for b in bases)
-        base_methods = {f.name for b in bases if b in local for f in local[b].body
-                        if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef))}
+        base_methods = {
+            f.name
+            for b in bases
+            if b in local
+            for f in local[b].body
+            if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
         for f in cls.body:
             if not isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
             decos = {getattr(d, "id", getattr(d, "attr", "")) for d in f.decorator_list}
-            if (f.name.startswith("__") or "override" in decos or unknown_base or f.name in base_methods):
+            if f.name.startswith("__") or "override" in decos or unknown_base or f.name in base_methods:
                 skip.update(range(f.lineno, (f.end_lineno or f.lineno) + 1))
     return skip
 
@@ -145,8 +181,11 @@ def _docstring_nodes(tree):
     for node in ast.walk(tree):
         if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and node.body:
             first = node.body[0]
-            if (isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant)
-                    and isinstance(first.value.value, str)):
+            if (
+                isinstance(first, ast.Expr)
+                and isinstance(first.value, ast.Constant)
+                and isinstance(first.value.value, str)
+            ):
                 yield first
 
 
@@ -195,7 +234,8 @@ def _is_default_value(node):
     if node is None or isinstance(node, ast.Constant):
         return True
     return isinstance(node, (ast.Dict, ast.List, ast.Tuple, ast.Set)) and not (
-        getattr(node, "keys", None) or getattr(node, "elts", None))
+        getattr(node, "keys", None) or getattr(node, "elts", None)
+    )
 
 
 def _swallows_with_default(handler):
@@ -219,8 +259,7 @@ def _returns_optional(func):
     ann = func.returns
     if ann is None:
         return False
-    return any((isinstance(n, ast.Constant) and n.value is None) or _type_name(n) == "Optional"
-               for n in ast.walk(ann))
+    return any((isinstance(n, ast.Constant) and n.value is None) or _type_name(n) == "Optional" for n in ast.walk(ann))
 
 
 def _catches_specific(handler):
@@ -234,9 +273,13 @@ def _catches_specific(handler):
 def _declared_none(handler, func):
     """`except ValueError: return None` inside a function whose hint says it can return None."""
     last = handler.body[-1]
-    return (func is not None and _returns_optional(func) and _catches_specific(handler)
-            and isinstance(last, ast.Return) and (last.value is None or
-                                                   (isinstance(last.value, ast.Constant) and last.value.value is None)))
+    return (
+        func is not None
+        and _returns_optional(func)
+        and _catches_specific(handler)
+        and isinstance(last, ast.Return)
+        and (last.value is None or (isinstance(last.value, ast.Constant) and last.value.value is None))
+    )
 
 
 _LOG_METHODS = {"debug", "info", "warning", "warn", "error", "exception", "critical", "log"}
@@ -290,9 +333,15 @@ def _isinstance_on_typed_params(tree, lines):
         a = f.args
         hints = {p.arg: _concrete_hint(p.annotation) for p in a.posonlyargs + a.args + a.kwonlyargs}
         for n in ast.walk(f):
-            if (isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "isinstance"
-                    and len(n.args) == 2 and isinstance(n.args[0], ast.Name) and hints.get(n.args[0].id)
-                    and hints[n.args[0].id] == _type_name(n.args[1])):
+            if (
+                isinstance(n, ast.Call)
+                and isinstance(n.func, ast.Name)
+                and n.func.id == "isinstance"
+                and len(n.args) == 2
+                and isinstance(n.args[0], ast.Name)
+                and hints.get(n.args[0].id)
+                and hints[n.args[0].id] == _type_name(n.args[1])
+            ):
                 out.append(Raw("SLOP-FB-ISINSTANCE-TYPED", n.lineno, lines[n.lineno - 1]))
     return out
 
@@ -317,17 +366,30 @@ def python_rules(path, text, names=()):
     if tree:
         owner = _handler_owners(tree)
         for node in ast.walk(tree):
-            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "getattr"
-                    and len(node.args) == 3 and isinstance(node.args[1], ast.Constant)):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "getattr"
+                and len(node.args) == 3
+                and isinstance(node.args[1], ast.Constant)
+            ):
                 out.append(Raw("SLOP-FB-GETATTR", node.lineno, lines[node.lineno - 1]))
-            if (isinstance(node, ast.BoolOp) and isinstance(node.op, ast.Or)
-                    and isinstance(node.values[-1], (ast.Dict, ast.List)) and not getattr(node.values[-1], "keys", None)
-                    and not getattr(node.values[-1], "elts", None)):
+            if (
+                isinstance(node, ast.BoolOp)
+                and isinstance(node.op, ast.Or)
+                and isinstance(node.values[-1], (ast.Dict, ast.List))
+                and not getattr(node.values[-1], "keys", None)
+                and not getattr(node.values[-1], "elts", None)
+            ):
                 out.append(Raw("SLOP-FB-OR-EMPTY", node.lineno, lines[node.lineno - 1]))
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "hasattr":
                 out.append(Raw("SLOP-FB-HASATTR", node.lineno, lines[node.lineno - 1]))
-            if (isinstance(node, ast.ExceptHandler) and _swallows_with_default(node)
-                    and not _declared_none(node, owner.get(node)) and not _reports_error(node)):
+            if (
+                isinstance(node, ast.ExceptHandler)
+                and _swallows_with_default(node)
+                and not _declared_none(node, owner.get(node))
+                and not _reports_error(node)
+            ):
                 out.append(Raw("SLOP-FB-EXCEPT-DEFAULT", node.lineno, lines[node.lineno - 1]))
         out += _isinstance_on_typed_params(tree, lines)
         for doc in _docstring_nodes(tree):
@@ -356,13 +418,15 @@ def python_assert_counts(text):
     for f in ast.walk(tree):
         if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)) and f.name.startswith("test"):
             for n in ast.walk(f):
-                if isinstance(n, ast.Assert) or (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
-                                                 and n.func.attr.startswith("assert")):
+                if isinstance(n, ast.Assert) or (
+                    isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr.startswith("assert")
+                ):
                     counts[f.name] += 1
     return counts
 
 
 # ---------- TypeScript / JavaScript ----------
+
 
 @functools.cache
 def npm_global_root():
@@ -376,8 +440,9 @@ def ts_comments(text, repo):
     """Comment (line, text) pairs via the typescript scanner; None when no typescript package is found."""
     script = HERE / "ts_comments.cjs"
     try:
-        r = subprocess.run(["node", str(script), str(repo), npm_global_root()], input=text,
-                           capture_output=True, text=True, timeout=20)
+        r = subprocess.run(
+            ["node", str(script), str(repo), npm_global_root()], input=text, capture_output=True, text=True, timeout=20
+        )
     except (FileNotFoundError, subprocess.TimeoutExpired):
         return None
     if r.returncode != 0:
@@ -414,6 +479,7 @@ def ts_expect_count(text):
 
 # ---------- shared ----------
 
+
 def skip_rules(text):
     return [Raw("SLOP-GG-SKIP", n, line) for n, line in enumerate(text.splitlines(), 1) if SKIP.search(line)]
 
@@ -421,7 +487,13 @@ def skip_rules(text):
 def ci_rules(path, base, cur):
     if CI_PATH.search(path) and base != cur:
         return [Raw("SLOP-GG-CI-CONFIG", 1, path)]
-    if PurePosixPath(path).name in ("pyproject.toml", "setup.cfg", "package.json", "jest.config.js", "vitest.config.ts"):
+    if PurePosixPath(path).name in (
+        "pyproject.toml",
+        "setup.cfg",
+        "package.json",
+        "jest.config.js",
+        "vitest.config.ts",
+    ):
         changed = set((base or "").splitlines()) ^ set((cur or "").splitlines())
         hits = [ln for ln in changed if COVERAGE_LINE.search(ln)]
         if hits:
@@ -496,6 +568,7 @@ def make(path, r):
 
 
 # ---------- CLI ----------
+
 
 def git(repo, *args):
     r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True)
