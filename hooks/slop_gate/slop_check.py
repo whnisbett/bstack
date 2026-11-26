@@ -173,7 +173,7 @@ def narrative(line_no, text, names):
         out.append(Raw("SLOP-NC-DATE", line_no, text))
     if any(m.group(1) not in NOT_TICKETS for m in TICKET.finditer(text)):
         out.append(Raw("SLOP-NC-TICKET", line_no, text))
-    if names and re.search(r"\b(" + "|".join(map(re.escape, names)) + r")\b", text):
+    if names and re.search(r"(?<![\w-])(" + "|".join(map(re.escape, names)) + r")(?![\w-])", text):
         out.append(Raw("SLOP-NC-NAME", line_no, text))
     if BANNER.search(text):
         out.append(Raw("SLOP-NC-BANNER", line_no, text))
@@ -209,6 +209,60 @@ def _swallows_with_default(handler):
     if isinstance(last, (ast.Assign, ast.AnnAssign)):
         return _is_default_value(last.value)
     return False
+
+
+_BROAD_EXCEPTIONS = {"Exception", "BaseException"}
+
+
+def _returns_optional(func):
+    """The return hint admits None: `T | None`, `Optional[T]` or `None`."""
+    ann = func.returns
+    if ann is None:
+        return False
+    return any((isinstance(n, ast.Constant) and n.value is None) or _type_name(n) == "Optional"
+               for n in ast.walk(ann))
+
+
+def _catches_specific(handler):
+    """The except names its error types and none of them is Exception or BaseException."""
+    if handler.type is None:
+        return False
+    types = handler.type.elts if isinstance(handler.type, ast.Tuple) else [handler.type]
+    return not any(_type_name(t) in _BROAD_EXCEPTIONS for t in types)
+
+
+def _declared_none(handler, func):
+    """`except ValueError: return None` inside a function whose hint says it can return None."""
+    last = handler.body[-1]
+    return (func is not None and _returns_optional(func) and _catches_specific(handler)
+            and isinstance(last, ast.Return) and (last.value is None or
+                                                   (isinstance(last.value, ast.Constant) and last.value.value is None)))
+
+
+_LOG_METHODS = {"debug", "info", "warning", "warn", "error", "exception", "critical", "log"}
+
+
+def _reports_error(handler):
+    """The except logs (`logger.warning(...)`, `warnings.warn(...)`) or prints before falling back."""
+    for c in ast.walk(handler):
+        if not isinstance(c, ast.Call):
+            continue
+        if isinstance(c.func, ast.Name) and c.func.id == "print":
+            return True
+        if isinstance(c.func, ast.Attribute) and c.func.attr in _LOG_METHODS:
+            return True
+    return False
+
+
+def _handler_owners(tree):
+    """Each except handler mapped to its innermost enclosing function."""
+    owner = {}
+    for f in ast.walk(tree):
+        if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            for n in ast.walk(f):
+                if isinstance(n, ast.ExceptHandler):
+                    owner[n] = f
+    return owner
 
 
 _LOOSE_TYPES = {"Any", "object", "Optional", "Union"}
@@ -261,6 +315,7 @@ def python_rules(path, text, names=()):
         out.append(r)
     lines = text.splitlines()
     if tree:
+        owner = _handler_owners(tree)
         for node in ast.walk(tree):
             if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "getattr"
                     and len(node.args) == 3 and isinstance(node.args[1], ast.Constant)):
@@ -271,7 +326,8 @@ def python_rules(path, text, names=()):
                 out.append(Raw("SLOP-FB-OR-EMPTY", node.lineno, lines[node.lineno - 1]))
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "hasattr":
                 out.append(Raw("SLOP-FB-HASATTR", node.lineno, lines[node.lineno - 1]))
-            if isinstance(node, ast.ExceptHandler) and _swallows_with_default(node):
+            if (isinstance(node, ast.ExceptHandler) and _swallows_with_default(node)
+                    and not _declared_none(node, owner.get(node)) and not _reports_error(node)):
                 out.append(Raw("SLOP-FB-EXCEPT-DEFAULT", node.lineno, lines[node.lineno - 1]))
         out += _isinstance_on_typed_params(tree, lines)
         for doc in _docstring_nodes(tree):

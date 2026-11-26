@@ -3,6 +3,7 @@
   replay.py run <repo> <out_dir> [--days 120] [--jobs 8]   flags.jsonl + commits.jsonl + holdout.json
   replay.py sample <out_dir>... --to <label_dir> --rules R1,R2 [--n 80]   random holdout flags per rule
   replay.py report <label_dir> <out_dir>...                              precision, Wilson bound, per commit
+  replay.py check-labels <label_dir>                                     rerun the rules on every labeled commit
 
 The holdout is a random third of commits, chosen and written before any rule tuning; flags from
 one commit never land on both sides. Promotion bar, per rule (design "Rollout"): Wilson 95% lower
@@ -148,6 +149,35 @@ def report(label_dir, out_dirs):
         print(f"{rule:26} {len(rows):6} {k:5} {prec:5.2f} {lb:6.2f} {rate:7.2f}  {verdict}")
 
 
+def check_labels(label_dir, out=None):
+    """Rerun the current rules on each labeled flag's commit. Slop labels must still fire.
+    Returns the number of slop-labeled flags that no longer fire."""
+    out = out or sys.stdout
+    rows = [r for p in sorted(Path(label_dir).glob("*.jsonl")) for r in load(p) if r.get("label") in ("slop", "clean")]
+    names = {}
+    fired = {}
+    for r in rows:
+        key = (r["repo"], r["sha"])
+        if key not in fired:
+            names.setdefault(r["repo"], slop_check.repo_authors(r["repo"]))
+            _sha, found, _err = one_commit((r["repo"], r["sha"], names[r["repo"]]))
+            fired[key] = {(f["rule"], f["file"], f["line"]) for f in found or []}
+    tally = Counter()
+    lost = []
+    for r in rows:
+        still = (r["rule"], r["file"], r["line"]) in fired[(r["repo"], r["sha"])]
+        tally[(r["rule"], r["label"], still)] += 1
+        if r["label"] == "slop" and not still:
+            lost.append(r)
+    print(f"{'rule':26} {'slop kept':>9} {'slop lost':>9} {'clean silenced':>14} {'clean firing':>12}", file=out)
+    for rule in sorted({r["rule"] for r in rows}):
+        print(f"{rule:26} {tally[(rule, 'slop', True)]:9} {tally[(rule, 'slop', False)]:9} "
+              f"{tally[(rule, 'clean', False)]:14} {tally[(rule, 'clean', True)]:12}", file=out)
+    for r in lost:
+        print(f"LOST {r['rule']} {Path(r['repo']).name} {r['sha'][:9]} {r['file']}:{r['line']}", file=out)
+    return len(lost)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -161,6 +191,8 @@ def main(argv=None):
     s.add_argument("--to", required=True)
     s.add_argument("--rules", required=True, help="comma-separated rule IDs")
     s.add_argument("--n", type=int, default=80)
+    c = sub.add_parser("check-labels")
+    c.add_argument("label_dir")
     p = sub.add_parser("report")
     p.add_argument("label_dir")
     p.add_argument("out_dirs", nargs="+")
@@ -169,6 +201,8 @@ def main(argv=None):
         run(a.repo, a.out_dir, a.days, a.jobs)
     elif a.cmd == "sample":
         sample(a.out_dirs, a.to, a.rules.split(","), a.n)
+    elif a.cmd == "check-labels":
+        sys.exit(1 if check_labels(a.label_dir) else 0)
     else:
         report(a.label_dir, a.out_dirs)
 

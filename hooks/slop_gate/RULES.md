@@ -15,7 +15,7 @@ Each rule runs on the turn's base content and current content of every touched f
 | SLOP-FB-GETATTR | fallback | `getattr(x, "literal", default)` | |
 | SLOP-FB-OR-EMPTY | fallback | `x or {}`, `x or []` | |
 | SLOP-FB-HASATTR | fallback | any `hasattr(...)` call | |
-| SLOP-FB-EXCEPT-DEFAULT | fallback | an except block of any type that never raises and ends by returning or assigning None, a literal or an empty container | bare pass/continue (ruff S110/S112 cover those) |
+| SLOP-FB-EXCEPT-DEFAULT | fallback | an except block of any type that never raises and ends by returning or assigning None, a literal or an empty container | bare pass/continue (ruff S110/S112 cover those). `return None` from a specific `except` in a function hinted `-> T \| None`. An except that logs (`logger.*`, `warnings.warn`) or prints |
 | SLOP-FB-ISINSTANCE-TYPED | fallback | `isinstance(p, T)` where `p` is a parameter already hinted as `T` | subclass checks (`exc: Exception` then `isinstance(exc, KeyError)`), unions, `Optional`, `Any`, unhinted parameters |
 | SLOP-FB-TS-NULLISH-EMPTY | fallback | `?? {}`, `?? []` | |
 | SLOP-FB-TS-EMPTY-CATCH | fallback | `catch {}`, `.catch(() => {})` and `=> null/undefined` | |

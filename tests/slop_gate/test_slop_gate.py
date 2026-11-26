@@ -360,6 +360,19 @@ def test_except_that_falls_back_to_a_default(body, expected):
     assert rules([("e.py", None, text)]) == expected
 
 
+@pytest.mark.parametrize("ret,catch,value,expected", [
+    ("-> int | None", "ValueError", "None", []),
+    ("-> Optional[int]", "(ValueError, KeyError)", "None", []),
+    ("-> int | None", "Exception", "None", ["BLE001", "SLOP-FB-EXCEPT-DEFAULT"]),
+    ("-> int", "ValueError", "None", ["SLOP-FB-EXCEPT-DEFAULT"]),
+    ("", "ValueError", "None", ["SLOP-FB-EXCEPT-DEFAULT"]),
+    ("-> int | None", "ValueError", "0", ["SLOP-FB-EXCEPT-DEFAULT"]),
+])
+def test_none_is_allowed_only_when_the_return_hint_says_so(ret, catch, value, expected):
+    text = f"def f(s) {ret}:\n    try:\n        return int(s)\n    except {catch}:\n        return {value}\n"
+    assert rules([("e.py", None, text)]) == expected
+
+
 @pytest.mark.parametrize("sig,expected", [
     ("x: str", ["SLOP-FB-ISINSTANCE-TYPED"]),
     ("x: list[int]", []),
@@ -377,3 +390,48 @@ def test_isinstance_only_on_concretely_typed_params(sig, expected):
 def test_isinstance_subclass_dispatch_is_not_flagged():
     text = "def f(exc: Exception):\n    return isinstance(exc, KeyError)\n"
     assert rules([("i.py", None, text)]) == []
+
+
+def test_check_labels_reports_kept_and_lost_slop(tmp_path, monkeypatch, capsys):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    g = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(g + ["init", "-q"], check=True)
+    (repo / "m.py").write_text("x = 1\n")
+    subprocess.run(g + ["add", "-A"], check=True)
+    subprocess.run(g + ["commit", "-qm", "base"], check=True)
+    (repo / "m.py").write_text('def f(o):\n    return getattr(o, "a", None)\n\n\ndef g(o):\n    return hasattr(o, "b")\n')
+    subprocess.run(g + ["add", "-A"], check=True)
+    subprocess.run(g + ["commit", "-qm", "change"], check=True)
+    sha = subprocess.run(g + ["rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    labels = tmp_path / "labels"
+    labels.mkdir()
+    row = {"repo": str(repo), "sha": sha, "file": "m.py"}
+    (labels / "SLOP-FB-GETATTR.jsonl").write_text(json.dumps({**row, "rule": "SLOP-FB-GETATTR", "line": 2, "label": "slop"}) + "\n")
+    (labels / "SLOP-FB-HASATTR.jsonl").write_text(json.dumps({**row, "rule": "SLOP-FB-HASATTR", "line": 6, "label": "clean"}) + "\n")
+    assert replay.check_labels(labels) == 0
+    monkeypatch.setattr(slop_check, "python_rules", lambda *a, **k: [])
+    assert replay.check_labels(labels) == 1
+    out = capsys.readouterr().out
+    assert "LOST SLOP-FB-GETATTR" in out
+
+
+@pytest.mark.parametrize("handler,expected", [
+    ("        logger.warning('bad %s', s)\n        return None\n", []),
+    ("        print('refused', file=sys.stderr)\n        return 1\n", []),
+    ("        warnings.warn('bad')\n        return 0\n", []),
+    ("        return 0\n", ["SLOP-FB-EXCEPT-DEFAULT"]),
+])
+def test_an_except_that_logs_or_prints_is_not_silent(handler, expected):
+    text = "def f(s):\n    try:\n        return int(s)\n    except ValueError:\n" + handler
+    assert rules([("e.py", None, text)]) == expected
+
+
+@pytest.mark.parametrize("comment,expected", [
+    ("# alice wants this kept", ["SLOP-NC-NAME"]),
+    ("# deploys from the alice-dev branch", []),
+    ("# see ~/.alice_rc", []),
+])
+def test_names_inside_hyphenated_words_are_not_flagged(comment, expected):
+    text = f"x = 1  {comment}\n"
+    assert [f.rule for f in slop_check.check([("n.py", None, text)], names=("alice",))] == expected
