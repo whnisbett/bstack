@@ -15,3 +15,7 @@ One entry per install, appended by install.sh: the live tag, the date, and the c
 ## live-20261126-9931549 (2026-11-26)
 - Drop committed __pycache__ and ignore it
 - CHANGELOG: install live-20261126-dc07465
+
+## live-20261126-3f6b3de (2026-11-26)
+- bstack ab card: tables-only CARD.md per pair
+- CHANGELOG: install live-20261126-9931549
