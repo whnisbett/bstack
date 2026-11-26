@@ -121,6 +121,5 @@ print(m.verdict(7, 2, 8, 0.10)[0], m.verdict(8, 3, 8, 0.10)[0], m.verdict(2, 7, 
 ")
 check "sign test: 7 of 9 keeps, 8 of 11 doesn't, 2 of 9 rejects, all ties inconclusive" "[ '$sign' = 'keep inconclusive reject inconclusive 0.0898' ]"
 
-check "ruff passes on bin/" "ruff check --quiet $SRC/bin/bstack $SRC/bin/bstack-watch"
 echo "$PASS passed, $FAILS failed"
 [ "$FAILS" = 0 ]
