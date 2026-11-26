@@ -39,26 +39,33 @@ echo "TOTAL description chars (loaded every session): $desc_total"
 echo
 echo "== skill invocations in transcripts, last $WINDOW_DAYS days =="
 # Skill tool calls serialize as "skill":"<name>" in session JSONL.
-find "$PROJECTS_DIR" -name '*.jsonl' -mtime "-$WINDOW_DAYS" -print0 2>/dev/null \
-  | xargs -0 grep -ho '"skill"[[:space:]]*:[[:space:]]*"[^"]*"' 2>/dev/null \
-  | sed 's/.*"skill"[[:space:]]*:[[:space:]]*"//; s/"$//' \
-  | sort | uniq -c | sort -rn || true
+find "$PROJECTS_DIR" -name '*.jsonl' -mtime "-$WINDOW_DAYS" -print0 2>/dev/null |
+  xargs -0 grep -ho '"skill"[[:space:]]*:[[:space:]]*"[^"]*"' 2>/dev/null |
+  sed 's/.*"skill"[[:space:]]*:[[:space:]]*"//; s/"$//' |
+  sort | uniq -c | sort -rn || true
 echo "(skills absent from this list had zero invocations in the window)"
 
 echo
 echo "== hooks wired in settings.json =="
-jq -r '.hooks // {} | to_entries[] | .key as $event | .value[] | .hooks[]? | "\($event)\t\(.command)"' "$CLAUDE_DIR/settings.json" \
-| while IFS=$'\t' read -r event cmd; do
-  bin=$(echo "$cmd" | awk '{print $1}')
-  # strip shell quoting and expand a leading ~ so -x tests the real path
-  bin="${bin%\'}"; bin="${bin#\'}"; bin="${bin%\"}"; bin="${bin#\"}"
-  bin="${bin/#\~/$HOME}"
-  status="ok"
-  case "$bin" in */*) ;; *) echo "$event: $cmd  [inline shell, not checked]"; continue;; esac
-  [ ! -e "$bin" ] && status="MISSING FILE"
-  [ -e "$bin" ] && [ ! -x "$bin" ] && status="NOT EXECUTABLE"
-  echo "$event: $cmd  [$status]"
-done
+jq -r '.hooks // {} | to_entries[] | .key as $event | .value[] | .hooks[]? | "\($event)\t\(.command)"' "$CLAUDE_DIR/settings.json" |
+  while IFS=$'\t' read -r event cmd; do
+    bin=$(echo "$cmd" | awk '{print $1}')
+    # strip shell quoting and expand a leading ~ so -x tests the real path
+    bin="${bin%\'}"
+    bin="${bin#\'}"
+    bin="${bin%\"}"
+    bin="${bin#\"}"
+    bin="${bin/#\~/$HOME}"
+    status="ok"
+    case "$bin" in */*) ;; *)
+      echo "$event: $cmd  [inline shell, not checked]"
+      continue
+      ;;
+    esac
+    [ ! -e "$bin" ] && status="MISSING FILE"
+    [ -e "$bin" ] && [ ! -x "$bin" ] && status="NOT EXECUTABLE"
+    echo "$event: $cmd  [$status]"
+  done
 
 echo
 echo "== hook scripts in ~/.claude/hooks that settings.json does not reference =="

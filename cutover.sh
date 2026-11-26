@@ -29,7 +29,10 @@ echo "skills: no symlinks or ~/.agents/skills paths"
 if grep -q '"bstack"' "$CZ"; then
   echo "chezmoi: bstack group already set in $CZ"
 else
-  grep -q '^groups = \[' "$CZ" || { echo "BSTACK_CUTOVER_CHEZMOI: no groups line in $CZ" >&2; exit 1; }
+  grep -q '^groups = \[' "$CZ" || {
+    echo "BSTACK_CUTOVER_CHEZMOI: no groups line in $CZ" >&2
+    exit 1
+  }
   run sed -i '' 's/^groups = \[\(.*\)\]/groups = [\1,"bstack"]/' "$CZ"
   echo "chezmoi: added bstack to groups in $CZ"
 fi
@@ -41,7 +44,7 @@ for d in "$REPO"/skills/*/; do
   link=$CH/skills/$name
   if [ -L "$link" ]; then
     run mkdir -p "$dest"
-    [ "$DRY" = 1 ] || echo "$name -> $(readlink "$link")" >> "$dest/links.txt"
+    [ "$DRY" = 1 ] || echo "$name -> $(readlink "$link")" >>"$dest/links.txt"
     run mv "$link" "$dest/$name"
   elif [ -e "$link" ]; then
     echo "BSTACK_CUTOVER_NOT_LINK: $link is a real folder, not a link. Move it aside by hand, then rerun." >&2

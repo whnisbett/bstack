@@ -4,6 +4,7 @@
 Usage: take_stock.py [--since YYYY-MM-DD] [--json]
 --since marks tasks updated on or after that date with '*'.
 """
+
 import argparse
 import json
 import os
@@ -14,8 +15,9 @@ OPEN_ORDER = ["In Progress", "In Review", "Todo", "Backlog"]
 
 
 def superset_json(*args):
-    out = subprocess.run([SUPERSET, *args, "--tracker", "superset", "--json"],
-                         capture_output=True, text=True, check=True).stdout
+    out = subprocess.run(
+        [SUPERSET, *args, "--tracker", "superset", "--json"], capture_output=True, text=True, check=True
+    ).stdout
     return json.loads(out)
 
 
@@ -36,7 +38,9 @@ def summarize(task, status_name, since):
         "updated": updated,
         "changed_since": bool(since) and updated >= since,
         "cos_today": "cos:today" in labels,
-        "mode": next((m for m in ["delegate", "do-now", "needs-decision", "needs-input", "waiting"] if m in labels), ""),
+        "mode": next(
+            (m for m in ["delegate", "do-now", "needs-decision", "needs-input", "waiting"] if m in labels), ""
+        ),
         "rolled": label_value(labels, "rolled"),
         "waited_on_by": label_value(labels, "waited-on-by"),
         "waiting_on": label_value(labels, "waiting-on"),
@@ -51,9 +55,11 @@ def main():
     args = parser.parse_args()
 
     statuses = {s["id"]: s["name"] for s in superset_json("tasks", "statuses", "list")}
-    rows = [summarize(t, statuses.get(t["statusId"], "?"), args.since)
-            for t in superset_json("tasks", "list", "--limit", "500")
-            if statuses.get(t["statusId"]) in OPEN_ORDER]
+    rows = [
+        summarize(t, statuses.get(t["statusId"], "?"), args.since)
+        for t in superset_json("tasks", "list", "--limit", "500")
+        if statuses.get(t["statusId"]) in OPEN_ORDER
+    ]
     rows.sort(key=lambda r: (OPEN_ORDER.index(r["status"]), r["slug"]))
 
     if args.json:
@@ -63,16 +69,21 @@ def main():
         group = [r for r in rows if r["status"] == status]
         print(f"\n## {status} ({len(group)})")
         for r in group:
-            flags = " ".join(filter(None, [
-                "*" if r["changed_since"] else "",
-                f"[{r['priority']}]" if r["priority"] in ("urgent", "high") else "",
-                "today" if r["cos_today"] else "",
-                r["mode"],
-                f"rolled:{r['rolled']}" if r["rolled"] else "",
-                f"waited-on-by:{r['waited_on_by']}" if r["waited_on_by"] else "",
-                f"waiting-on:{r['waiting_on']}" if r["waiting_on"] else "",
-                f"due {r['due']}" if r["due"] else "",
-            ]))
+            flags = " ".join(
+                filter(
+                    None,
+                    [
+                        "*" if r["changed_since"] else "",
+                        f"[{r['priority']}]" if r["priority"] in ("urgent", "high") else "",
+                        "today" if r["cos_today"] else "",
+                        r["mode"],
+                        f"rolled:{r['rolled']}" if r["rolled"] else "",
+                        f"waited-on-by:{r['waited_on_by']}" if r["waited_on_by"] else "",
+                        f"waiting-on:{r['waiting_on']}" if r["waiting_on"] else "",
+                        f"due {r['due']}" if r["due"] else "",
+                    ],
+                )
+            )
             print(f"- {r['slug']} {r['title']}  {flags}")
 
 

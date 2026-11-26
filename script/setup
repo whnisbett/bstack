@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Sets up a bstack checkout: installs pre-commit's hook environments and the git hooks.
+# Your global core.hooksPath makes `pre-commit install` refuse, so this writes two small hooks
+# into the repo's git dir and points this repo at them.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+command -v pre-commit >/dev/null || {
+  echo "pre-commit not found. Install it: brew install pre-commit (or pipx install pre-commit)" >&2
+  exit 1
+}
+hooks="$(git rev-parse --git-common-dir)/bstack-hooks"
+hooks=$(cd "$(dirname "$hooks")" && pwd)/$(basename "$hooks")
+mkdir -p "$hooks"
+cat >"$hooks/pre-commit" <<'H'
+#!/usr/bin/env bash
+exec pre-commit run --hook-stage pre-commit
+H
+cat >"$hooks/commit-msg" <<'H'
+#!/usr/bin/env bash
+exec pre-commit run --hook-stage commit-msg --commit-msg-filename "$1"
+H
+chmod +x "$hooks/pre-commit" "$hooks/commit-msg"
+git config --local core.hooksPath "$hooks"
+pre-commit install-hooks
+echo "git hooks: $hooks"

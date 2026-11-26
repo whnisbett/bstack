@@ -1,0 +1,8 @@
+# Skills whose descriptions predate the trigger and "NOT for" rule. Rewriting a description changes
+# which requests reach a skill, so these change only through an A/B pair. Remove a line once fixed.
+skills/closeout-session/SKILL.md  no NOT-for line
+skills/diagnose/SKILL.md          no trigger phrase or NOT-for line
+skills/grill-me/SKILL.md          no trigger phrase or NOT-for line
+skills/harness-audit/SKILL.md     no NOT-for line
+skills/keats/SKILL.md             no NOT-for line
+skills/vault-research/SKILL.md    no trigger phrase or NOT-for line
