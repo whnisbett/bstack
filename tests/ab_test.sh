@@ -89,7 +89,7 @@ check "scores after the verdict give BSTACK_FROZEN" "echo \"\$out\" | grep -q BS
 
 sign=$(python3 -c "
 import importlib.machinery, importlib.util
-l = importlib.machinery.SourceFileLoader('b', '$B'); s = importlib.util.spec_from_loader('b', l); m = importlib.util.module_from_spec(s); l.exec_module(m)
+import sys; sys.dont_write_bytecode = True; l = importlib.machinery.SourceFileLoader('b', '$B'); s = importlib.util.spec_from_loader('b', l); m = importlib.util.module_from_spec(s); l.exec_module(m)
 print(m.verdict(7, 2, 8, 0.10)[0], m.verdict(8, 3, 8, 0.10)[0], m.verdict(2, 7, 8, 0.10)[0], m.verdict(0, 0, 8, 0.10)[0], round(m.binom_tail(7, 9), 4))
 ")
 check "sign test: 7 of 9 keeps, 8 of 11 doesn't, 2 of 9 rejects, all ties inconclusive" "[ '$sign' = 'keep inconclusive reject inconclusive 0.0898' ]"
