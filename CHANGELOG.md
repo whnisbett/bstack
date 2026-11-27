@@ -43,3 +43,20 @@ One entry per install, appended by install.sh: the live tag, the date, and the c
 - Merge remote-tracking branch 'origin/main'
 - Hands-off CI for bstack: design, pre-commit checks and agent guards (#2)
 - CHANGELOG: install live-20261126-3fe4611
+
+## live-20261127-4eb4e9c (2026-11-27)
+- Merge pull request #8 from whnisbett/software-factory-gaps-198e8329
+- Merge main: quarantine show-and-tell and design-riff too
+- Drop gstack and plain, add the legacy map and /bstack:revive
+- Rename the pstack copy to bstack
+- Import the pstack Claude Code port at 1ab6b82
+- Quarantine the pre-pstack harness in legacy/
+- Record the pstack adoption plan and remove biased design text
+- Add /show-and-tell and /design-riff skills (#7)
+- Track two small leftovers from the PR #2 review (#6)
+- Describe automerge in the CI cheatsheet (#5)
+- Merge low-risk PRs automatically once CI passes (#4)
+- Merge pull request #3 from whnisbett/slop-gate-ci-green
+- Give the slop gate tests a pinned ruff
+- Bring the slop gate under CI
+- CHANGELOG: install live-20261126-dd3661d
