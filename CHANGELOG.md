@@ -65,3 +65,8 @@ One entry per install, appended by install.sh: the live tag, the date, and the c
 - Merge pull request #9 from whnisbett/software-factory-gaps-198e8329
 - Load the bstack model sheet in every session
 - CHANGELOG: install live-20261127-4eb4e9c
+
+## live-20261127-a9614af (2026-11-27)
+- Merge pull request #10 from whnisbett/revive-gripe
+- Revive gripe as a live skill
+- CHANGELOG: install live-20261127-89427f5
