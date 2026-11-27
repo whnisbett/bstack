@@ -60,3 +60,8 @@ One entry per install, appended by install.sh: the live tag, the date, and the c
 - Give the slop gate tests a pinned ruff
 - Bring the slop gate under CI
 - CHANGELOG: install live-20261126-dd3661d
+
+## live-20261127-89427f5 (2026-11-27)
+- Merge pull request #9 from whnisbett/software-factory-gaps-198e8329
+- Load the bstack model sheet in every session
+- CHANGELOG: install live-20261127-4eb4e9c
