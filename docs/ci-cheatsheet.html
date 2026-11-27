@@ -93,11 +93,13 @@ footer { color: var(--muted); font-size: .85rem; }
   <h2>What's in the repo now</h2>
   <div class="tree"><span class="n">.pre-commit-config.yaml</span>      <span class="c"># the list of checks, each tool pinned to a version</span>
 <span class="n">.github/workflows/check.yml</span>   <span class="c"># CI: runs the same checks plus the tests on every PR</span>
+<span class="n">.github/workflows/automerge.yml</span> <span class="c"># merges a green PR whose files are all on the allowed list</span>
 script/
   <span class="n">setup</span>                       <span class="c"># run once: installs pre-commit's tools and the git hooks</span>
   <span class="n">test</span>                        <span class="c"># runs tests/*.sh, skips anything in tests/quarantine.txt</span>
   <span class="g">prose-guard</span>                 <span class="c"># agent guard: plain.md's banned words</span>
   <span class="g">skill-lint</span>                  <span class="c"># agent guard: skill descriptions need a trigger and a NOT-for</span>
+  <span class="n">merge-eligible</span>              <span class="c"># the allowed list: docs/, CHANGELOG.md, TODOS.md</span>
 .bstack/
   prose-allow                 <span class="c"># words allowed here: harness, orchestrate</span>
   skill-baseline              <span class="c"># 6 older skills exempt until an A/B pair changes them</span>
@@ -128,9 +130,18 @@ tests/<span class="n">guards_test.sh</span>  tests/quarantine.txt</div>
       <div class="hooks">
         <div class="hook"><span>install pre-commit 4.5.1</span><span class="t">setup</span></div>
         <div class="hook"><span>every check on the left, on all files</span><span class="t">lint + guards</span></div>
-        <div class="hook"><span><code>script/test</code>: all 5 test files</span><span class="t">tests</span></div>
+        <div class="hook"><span><code>script/test</code>: every test file</span><span class="t">tests</span></div>
       </div>
-      <p>Read-only, no secrets, checkout action pinned to a commit. This is the result <code>bstack-merge</code> and <code>install.sh</code> will check later.</p>
+      <p>Read-only, no secrets, checkout action pinned to a commit.</p>
+    </div>
+    <div class="stage">
+      <span class="when">after check.yml passes on a PR · on GitHub</span>
+      <h3>automerge.yml</h3>
+      <div class="hooks">
+        <div class="hook"><span>every file under docs/, or CHANGELOG.md or TODOS.md</span><span class="t">squash-merge</span></div>
+        <div class="hook guard"><span>any other file, including a rename out of another folder</span><span class="t">needs-billy label</span></div>
+      </div>
+      <p>Runs main's copy of the rules, skips drafts, and merges only the commit CI passed.</p>
     </div>
   </div>
 </section>
@@ -185,15 +196,14 @@ docs/probe.md:3: banned word "leverage" (output-styles/plain.md)
   <div class="flag">
     <b>Open</b>
     <ul>
-      <li>CI hasn't run on GitHub yet. That needs your OK to push the branch and open a PR.</li>
-      <li>The slop guard isn't in, because it isn't built yet. It would be one more local hook next to the prose guard.</li>
-      <li>Your global <code>core.hooksPath</code> made <code>pre-commit install</code> refuse, so <code>script/setup</code> points this repo's hooks at <code>.git/bstack-hooks</code>. Your global gitleaks hook doesn't run in bstack anymore, and gitleaks runs inside pre-commit instead.</li>
-      <li><code>docs/ci-cheatsheet.html</code> still describes <code>bin/check</code>.</li>
+      <li>Nothing stops a direct push to main on GitHub's free plan, so automerge only guards PRs.</li>
+      <li>A merge made by automerge.yml does not start check.yml on main.</li>
+      <li>Your global <code>core.hooksPath</code> made <code>pre-commit install</code> refuse, so <code>script/setup</code> points this repo's hooks at <code>.git/bstack-hooks</code>. gitleaks runs inside pre-commit instead of your global hook.</li>
     </ul>
   </div>
 </section>
 
-<footer>Branch <code>bstack-absorb-dependent-s-cc7c7cfb</code>, 5 commits ahead of main, not pushed.</footer>
+<footer>Current as of 2026-11-27, after PR #4.</footer>
 </div>
 </body>
 </html>
