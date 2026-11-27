@@ -1,0 +1,2 @@
+# bstack-owned paths inside skills/, agents/ and hooks/. script/rename-upstream skips them.
+skills/revive/

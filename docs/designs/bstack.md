@@ -269,7 +269,7 @@ unverified=2
 0C. Dream state.
 ```
   CURRENT STATE                    THIS PLAN                         12-MONTH IDEAL
-  harness in 4 places, edits  -->  one repo, installed from tags,  --> bstack has replaced gstack; every
+  harness in 4 places, edits  -->  one repo, installed from tags,  --> every
   go live on save, no way to       shadow A/B on real skill runs,     harness change ships with a recorded
   measure a change                 per-metric verdicts                verdict; tests run unattended and
                                                                       list/review are part of the weekly loop

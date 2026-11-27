@@ -192,7 +192,7 @@ t_errors() {
   teardown
 
   setup
-  jq '.hooks.SessionStart += [{hooks: [{type: "command", command: "/x/.claude/hooks/todo-seed.sh"}]}]' "$T/repo/home/settings.json" >"$T/s" && mv "$T/s" "$T/repo/home/settings.json"
+  jq '.hooks.SessionStart += [{hooks: [{type: "command", command: "/x/.claude/hooks/session-start.sh"}]}]' "$T/repo/home/settings.json" >"$T/s" && mv "$T/s" "$T/repo/home/settings.json"
   git -C "$T/repo" commit -qam dup
   before=$(fingerprint)
   out=$("$INSTALL" 2>&1)

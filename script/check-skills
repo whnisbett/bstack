@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""Fails when a SKILL.md lacks a name or description, or a .md file under skills/, agents/ or legacy/MAP.md
+links to a relative path that doesn't exist.
+
+  script/check-skills [file ...]   no files: check every .md under skills/ and agents/
+"""
+
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+LINK = re.compile(r"\]\(([^)\s]+)\)")
+
+
+def frontmatter(text):
+    if not text.startswith("---\n") or (end := text.find("\n---", 4)) < 0:
+        return None
+    return {m.group(1) for line in text[4:end].splitlines() if (m := re.match(r"([\w-]+):", line))}
+
+
+def problems(path):
+    text = path.read_text()
+    out = []
+    if path.name == "SKILL.md":
+        keys = frontmatter(text)
+        if keys is None:
+            out.append("no frontmatter")
+        else:
+            out += [f"frontmatter has no {k}" for k in ("name", "description") if k not in keys]
+    for target in LINK.findall(text):
+        if re.match(r"[a-z]+:", target) or target.startswith(("#", "<")):
+            continue
+        target = target.split("#", 1)[0]
+        if target and not (path.parent / target).exists():
+            out.append(f"broken link {target}")
+    return out
+
+
+def main(args):
+    paths = [Path(a).resolve() for a in args if a.endswith(".md")] or [
+        p for d in ("skills", "agents") for p in (ROOT / d).rglob("*.md")
+    ]
+    failed = 0
+    for path in paths:
+        for p in problems(path):
+            rel = path.relative_to(ROOT) if path.is_relative_to(ROOT) else path
+            print(f"{rel}: {p}")
+            failed = 1
+    return failed
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

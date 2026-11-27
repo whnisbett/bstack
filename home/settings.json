@@ -10,17 +10,6 @@
             "command": "[ -n \"$SUPERSET_HOME_DIR\" ] && [ -x \"$SUPERSET_HOME_DIR/hooks/artifact-guard.sh\" ] && \"$SUPERSET_HOME_DIR/hooks/artifact-guard.sh\" || true"
           }
         ]
-      },
-      {
-        "_gstack_source": "gstack-destructive-guard",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "/Users/billy/.claude/skills/gstack/hosts/claude/hooks/destructive-guard-hook",
-            "timeout": 10
-          }
-        ],
-        "matcher": "Bash|PowerShell"
       }
     ],
     "PermissionRequest": [
@@ -52,26 +41,6 @@
             "command": "[ -n \"$SUPERSET_HOME_DIR\" ] && [ -x \"$SUPERSET_HOME_DIR/hooks/notify.sh\" ] && SUPERSET_HOOK_HARNESS=claude \"$SUPERSET_HOME_DIR/hooks/notify.sh\" || true"
           }
         ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "/Users/billy/.claude/skills/gstack/hosts/claude/hooks/timeline-stop-hook",
-            "timeout": 5
-          }
-        ],
-        "_gstack_source": "gstack-timeline-stop"
-      },
-      {
-        "_gstack_source": "gstack-skill-contract",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "/Users/billy/.claude/skills/gstack/hosts/claude/hooks/skill-contract-stop-hook",
-            "timeout": 10
-          }
-        ]
       }
     ],
     "UserPromptSubmit": [
@@ -80,16 +49,6 @@
           {
             "type": "command",
             "command": "[ -n \"$SUPERSET_HOME_DIR\" ] && [ -x \"$SUPERSET_HOME_DIR/hooks/notify.sh\" ] && SUPERSET_HOOK_HARNESS=claude \"$SUPERSET_HOME_DIR/hooks/notify.sh\" || true"
-          }
-        ]
-      },
-      {
-        "_gstack_source": "gstack-skill-route",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "/Users/billy/.claude/skills/gstack/hosts/claude/hooks/skill-route-hook",
-            "timeout": 5
           }
         ]
       }
@@ -178,7 +137,6 @@
       }
     }
   },
-  "outputStyle": "bstack:plain",
   "effortLevel": "high",
   "modelSettings": {
     "claude-fable-5-1": {
