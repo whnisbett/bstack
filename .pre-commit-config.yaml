@@ -35,3 +35,16 @@ repos:
     rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e # frozen: v8.30.1
     hooks:
       - id: gitleaks
+  - repo: local
+    hooks:
+      - id: check-skills
+        name: skill frontmatter and links
+        entry: script/check-skills
+        language: script
+        files: ^(skills|agents)/.*\.md$|^legacy/MAP\.md$
+      - id: rename-upstream
+        name: no pstack names left in the copied tree
+        entry: script/rename-upstream --check
+        language: script
+        pass_filenames: false
+        files: ^(skills|agents|hooks)/|^models\.json$|^third_party/pstack/renames\.tsv$

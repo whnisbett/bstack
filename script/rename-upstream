@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Applies third_party/pstack/renames.tsv to the copied pstack tree (skills/, agents/, hooks/, models.json).
 
+  script/rename-upstream [--check]   --check only reports leftover names and writes nothing
+
+Paths listed in third_party/pstack/local-paths.txt are bstack's own and are skipped.
+
 Each line is a Python regex and its replacement, tab-separated, applied in order. URLs are left
 alone so links back to the upstream repos keep working. Paths whose names match a rule are renamed
 too. Rerun after copying a newer pstack port. Prints the names that still mention pstack or poteto
@@ -39,17 +43,29 @@ def rename_text(text, rs):
     return re.sub(r"\0URL(\d+)\0", lambda m: urls[int(m.group(1))], text)
 
 
+def local_paths():
+    path = ROOT / "third_party/pstack/local-paths.txt"
+    lines = path.read_text().splitlines() if path.exists() else []
+    return [ln.strip() for ln in lines if ln.strip() and not ln.startswith("#")]
+
+
+def is_local(path):
+    rel = path.relative_to(ROOT).as_posix()
+    return any(rel == p or rel.startswith(p.rstrip("/") + "/") for p in local_paths())
+
+
 def files():
     for t in TARGETS:
         if t.is_file():
             yield t
         elif t.is_dir():
-            yield from (p for p in t.rglob("*") if p.is_file())
+            yield from (p for p in t.rglob("*") if p.is_file() and not is_local(p))
 
 
 def main():
-    rs = rules()
-    for path in files():
+    check_only = "--check" in sys.argv[1:]
+    rs = [] if check_only else rules()
+    for path in files() if rs else []:
         try:
             text = path.read_text()
         except UnicodeDecodeError:
@@ -57,12 +73,12 @@ def main():
         new = rename_text(text, rs)
         if new != text:
             path.write_text(new)
-    for t in TARGETS:
+    for t in TARGETS if rs else []:
         if not t.is_dir():
             continue
         for path in sorted(t.rglob("*"), key=lambda p: len(p.parts), reverse=True):
             new_name = rename_text(path.name, rs)
-            if new_name != path.name:
+            if new_name != path.name and not is_local(path):
                 path.rename(path.with_name(new_name))
     left = []
     for path in files():

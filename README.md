@@ -4,10 +4,8 @@ billy's Claude Code harness as one plugin repo, installed from tags of main. Edi
 
 ## Layout
 
-- `skills/` holds the personal skills (keats, envoy, harness-audit, closeout-session, diagnose, grill-me, tradeoffs, vault-research) and the `/bstack` router. They load as `/bstack:<name>`, and `/<name>` also works when no `~/.claude/skills/<name>` exists.
-- `hooks/hooks.json` wires `chezmoi-drift.sh` and `todo-seed.sh` on SessionStart.
-- `hooks/slop_gate/` is the slop gate: Stop-time checks of Claude's own edits, advisory until a rule's replay labels clear the bar. `hooks.json` wires it on UserPromptSubmit, Pre/PostToolUse (edit tools), Stop and SessionEnd. Rules are in `hooks/slop_gate/RULES.md`, and the operator page is `~/Projects/billy-cookbook/slop-gate.md`.
-- `output-styles/plain.md` loads as `bstack:plain`.
+- `skills/`, `agents/`, `hooks/` and `models.json` are a renamed copy of pstack (Lauren Tan's skill pack, via the michael-denyer/pstack-claude port). Start engineering work with `/bstack:bstack-mode`, which picks one of 22 playbooks in `skills/bstack-mode/playbooks/`. `/bstack:bstack-help` answers "which skill fits" questions. `hooks/hooks.json` runs the SessionStart routing hook. Source, licences and the rename table are in `third_party/pstack/`. `script/rename-upstream` reapplies the renames after copying a newer port.
+- `legacy/` holds the harness from before the switch (old skills, the slop gate, the plain output style, prose-guard, skill-lint). Nothing there loads. `legacy/MAP.md` maps each old skill to its nearest bstack skill. `/bstack:revive <old-skill> <gap>` brings one back in pstack's format.
 - `home/CLAUDE.md` and `home/settings.json` are copied to `~/.claude/` by install.sh, because a plugin can't carry them.
 
 ## Use
@@ -20,15 +18,15 @@ billy's Claude Code harness as one plugin repo, installed from tags of main. Edi
 
 ## A/B tests of a skill edit
 
-The `/bstack:harness-ab-test` skill drives `bin/bstack ab`. An agent acts as the orchestrator. It starts each pair, which opens two shadow sessions (X and Y) in a Paradev tab. It watches them with `bstack ab status`, collects them, and has a neutral reviewer write `COMPARE.md`. Then billy picks X, Y or tie per metric. `bstack ab review --final` maps the picks to A and B and runs an exact sign test per metric. The candidate branch must start from the live tag. Shadows run in `~/.bstack/shadow/work-X` and `work-Y`, one pair at a time. Run `bstack ab doctor` after a Claude Code upgrade. `bin/bstack-watch` is a terminal view of headless `stream-json` runs.
+`bin/bstack ab` runs the pairs. Its driving skill, `harness-ab-test`, is in `legacy/` until it is revived. An agent acts as the orchestrator. It starts each pair, which opens two shadow sessions (X and Y) in a Paradev tab. It watches them with `bstack ab status`, collects them, and has a neutral reviewer write `COMPARE.md`. Then billy picks X, Y or tie per metric. `bstack ab review --final` maps the picks to A and B and runs an exact sign test per metric. The candidate branch must start from the live tag. Shadows run in `~/.bstack/shadow/work-X` and `work-Y`, one pair at a time. Run `bstack ab doctor` after a Claude Code upgrade. `bin/bstack-watch` is a terminal view of headless `stream-json` runs.
 
 ## Gripes
 
-`/bstack:gripe <what went wrong>` files a gripe locally in `~/.bstack/gripes/<id>/`, with a summary of this session's trace and the raw transcript. Nothing is posted anywhere. `bstack gripe list` shows the open ones, and a bstack main commit that mentions `gripe-<id>` closes one.
+`bstack gripe` files a gripe locally (its skill, `gripe`, is in `legacy/` until it is revived) in `~/.bstack/gripes/<id>/`, with a summary of this session's trace and the raw transcript. Nothing is posted anywhere. `bstack gripe list` shows the open ones, and a bstack main commit that mentions `gripe-<id>` closes one.
 
 ## Tests
 
-`tests/install_test.sh` (install.sh), `tests/ab_test.sh` (bin/bstack ab, plus ruff) and `tests/watch_test.sh` (bin/bstack-watch) and `tests/gripe_test.sh` (bin/bstack gripe) run against temp folders and fakes. `uv run --with pytest pytest tests/slop_gate` covers the slop gate.
+`tests/install_test.sh` (install.sh), `tests/ab_test.sh` (bin/bstack ab, plus ruff) and `tests/watch_test.sh` (bin/bstack-watch) and `tests/gripe_test.sh` (bin/bstack gripe) run against temp folders and fakes. 
 
 ## First install on a machine
 

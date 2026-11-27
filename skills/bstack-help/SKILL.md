@@ -1,6 +1,6 @@
 ---
 name: bstack-help
-description: Guides users through bstack setup, /bstack-mode, and picking the skill, playbook, or principle for a task. Type /bstack-help with a question.
+description: Guides users through bstack setup, /bstack-mode, and picking the skill, playbook, or principle for a task. Also answers how to do in bstack what an old skill from before the switch did (grill-me, tradeoffs, keats, diagnose and the rest in legacy/). Type /bstack-help with a question.
 ---
 
 # bstack help
@@ -20,6 +20,7 @@ Infer the need from the message and the conversation. A named situation, such as
 - Pick a skill for a situation
 - Fix a run that went wrong
 - Make bstack my own
+- Do something my old stack did
 
 Check the state that changes the answer, and mention it only when it does:
 
@@ -31,6 +32,15 @@ When the model sheet is missing and it matters, ask whether the user wants to pi
 
 - Now: give them `/setup-bstack` to type, and answer their question too.
 - Later: answer their question, and add one line saying every role keeps its default model until they run `/setup-bstack`.
+
+## Do something my old stack did
+
+The user names an old skill or habit from before the switch, such as "I used to use grill-me for this". The old harness is in [`legacy/`](../../legacy/MAP.md), two folders up from this file, and none of it loads.
+
+1. Read the old piece's row in [`legacy/MAP.md`](../../legacy/MAP.md), then its file under `legacy/` (for a skill, `legacy/skills/<name>/SKILL.md`).
+2. Read the bstack skills and playbooks the row names. Decide which one, or which combination, does the job the user described.
+3. Hand over a prompt they can send to get that job done in bstack.
+4. Say in one or two lines what the old piece did that the bstack route won't do, from the row and your reading. If the gap matters for their task, offer `/bstack:revive <old-skill> <the gap>` to bring that part back.
 
 ## Get set up
 
