@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+$refresh
+<title>$title</title>
+<style>
+:root {
+  --bg: #f6f5f1; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6a64; --line: #e3e1da;
+  --ok: #2f7d4f; --fail: #b3412f; --retry: #b07a1a; --now: #2b5fb8; --next: #a6a49c;
+  --warn-bg: #fdf3e2; --warn-line: #e7c58a;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161615; --panel: #1f1f1d; --ink: #ecebe6; --muted: #9a998f; --line: #34332f;
+    --ok: #5fb381; --fail: #e0735f; --retry: #d9a646; --now: #6f9be6; --next: #6b6a64;
+    --warn-bg: #2b2418; --warn-line: #6b5426;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+main { max-width: 1080px; margin: 0 auto; padding: 28px 16px 64px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; margin-bottom: 20px; }
+h1 { font-size: 24px; line-height: 1.25; margin: 0; flex: 1 1 420px; }
+.meta { color: var(--muted); font-size: 13px; }
+h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; }
+section { margin-top: 28px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin: 0; }
+.now { display: flex; gap: 14px; align-items: flex-start; border-left: 5px solid var(--now); }
+.now.blocked { border-left-color: var(--fail); }
+.pill { flex: none; font-size: 12px; font-weight: 600; color: #fff; background: var(--now); border-radius: 99px; padding: 2px 10px; margin-top: 2px; }
+.now.blocked .pill { background: var(--fail); }
+.now p { margin: 0; font-size: 17px; }
+.goal { font-size: 17px; margin: 0 0 8px; }
+ul { margin: 0; padding-left: 20px; }
+li + li { margin-top: 4px; }
+.empty { color: var(--muted); margin: 0; font-style: italic; }
+.progress { color: var(--muted); font-size: 13px; margin: -4px 0 12px; }
+.timeline { list-style: none; margin: 0; padding: 0; position: relative; }
+.timeline::before { content: ""; position: absolute; left: 7px; top: 8px; bottom: 8px; width: 2px; background: var(--line); }
+.timeline li { position: relative; display: flex; gap: 14px; padding: 6px 0; margin: 0; }
+.dot { flex: none; width: 16px; height: 16px; border-radius: 50%; margin-top: 3px; background: var(--ok); border: 3px solid var(--panel); box-shadow: 0 0 0 1px var(--line); z-index: 1; }
+.t-failed .dot { background: var(--fail); }
+.t-retried .dot { background: var(--retry); }
+.t-skipped .dot { background: var(--next); }
+.t-now .dot { background: var(--now); box-shadow: 0 0 0 4px color-mix(in srgb, var(--now) 30%, transparent); }
+.t-blocked .dot { background: var(--fail); box-shadow: 0 0 0 4px color-mix(in srgb, var(--fail) 30%, transparent); }
+.t-next .dot { background: var(--panel); box-shadow: 0 0 0 2px var(--next); }
+.t-next > div { color: var(--muted); }
+.t-now > div, .t-blocked > div { font-weight: 600; }
+.tag { display: inline-block; min-width: 58px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-right: 8px; }
+.t-failed .tag { color: var(--fail); } .t-retried .tag { color: var(--retry); }
+.t-now .tag { color: var(--now); } .t-blocked .tag { color: var(--fail); }
+.ref { display: block; margin: 2px 0 0 66px; font-size: 12px; color: var(--muted); word-break: break-all; }
+.blocked { color: var(--fail); font-weight: 400; margin-left: 66px; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.diagrams { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+figcaption { font-weight: 600; margin-bottom: 8px; }
+pre.mermaid { margin: 0; overflow-x: auto; font-size: 12px; color: var(--muted); white-space: pre-wrap; }
+pre.mermaid[data-processed] { white-space: normal; text-align: center; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 0 8px 6px 0; border-bottom: 1px solid var(--line); }
+td { vertical-align: top; padding: 8px 8px 8px 0; border-bottom: 1px solid var(--line); }
+td:first-child { font-weight: 600; width: 40%; }
+tr:last-child td { border-bottom: 0; }
+.card.warn { background: var(--warn-bg); border-color: var(--warn-line); }
+.card.warn li::marker { content: "\26A0  "; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>$title</h1>
+    <span class="meta">updated $updated · session $session</span>
+  </header>
+
+  <div class="card now $status_class">
+    <span class="pill">$status_text</span>
+    <p>$now</p>
+  </div>
+
+  <section>
+    <h2>What we're working on</h2>
+    <div class="card">
+      <p class="goal">$goal</p>
+      $context
+    </div>
+  </section>
+
+  <section>
+    <h2>Done, now, next</h2>
+    <div class="card">
+      <p class="progress">$progress</p>
+      $timeline
+    </div>
+  </section>
+
+  $diagrams
+
+  <section>
+    <h2>Decisions</h2>
+    <div class="card">$decisions</div>
+  </section>
+
+  <section class="cols">
+    <div>
+      <h2>Assumptions</h2>
+      <div class="card">$assumptions</div>
+    </div>
+    <div>
+      <h2>Warnings</h2>
+      <div class="card $warn_class">$warnings</div>
+    </div>
+  </section>
+</main>
+<script type="module">
+import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs";
+import elkLayouts from "https://cdn.jsdelivr.net/npm/@mermaid-js/layout-elk@0.1.7/dist/mermaid-layout-elk.esm.min.mjs";
+mermaid.registerLayoutLoaders(elkLayouts);
+const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+mermaid.initialize({ startOnLoad: false, theme: dark ? "dark" : "neutral", securityLevel: "strict", flowchart: { useMaxWidth: false } });
+await mermaid.run({ querySelector: "pre.mermaid", suppressErrors: true });
+document.body.dataset.mermaid = "done";
+</script>
+</body>
+</html>

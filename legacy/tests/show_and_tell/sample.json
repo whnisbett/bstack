@@ -1,0 +1,35 @@
+{
+  "title": "Add a CSV export to the weekly report",
+  "goal": "Let the ops team download the weekly labeling report as a CSV so they stop copying it by hand.",
+  "context": [
+    "The report is built by report/weekly.py from the BigQuery table labeling_analytics.weekly_flow.",
+    "Today it only renders HTML for Slack."
+  ],
+  "done": [
+    {"step": "Read report/weekly.py and found the rows are built in build_rows().", "status": "done", "ref": "report/weekly.py:40"},
+    {"step": "Added a to_csv() function that writes the same rows.", "status": "done", "ref": "report/csv_export.py"},
+    {"step": "First test run failed because dates came out as Python objects.", "status": "failed", "ref": "pytest tests/test_csv.py"},
+    {"step": "Formatted dates as YYYY-MM-DD and the tests passed.", "status": "retried", "ref": "pytest tests/test_csv.py"}
+  ],
+  "now": {"doing": "Adding a --csv flag to the CLI so the export can run from cron.", "blocked": null},
+  "next": [
+    "Run it against last week's real data and compare row counts with the HTML report.",
+    "Open a PR."
+  ],
+  "diagrams": [
+    {
+      "title": "Where the CSV export plugs in",
+      "mermaid": "flowchart LR\n  bq[(\"labeling_analytics.weekly_flow\")] --> rows[build_rows]\n  subgraph report [report/]\n    direction TB\n    rows --> html[render_html]\n    rows --> csv[to_csv]\n    cli[weekly.py CLI] --> rows\n  end\n  html --> slack[Slack post]\n  csv --> file[weekly.csv]\n  classDef changed stroke-width:3px\n  class csv,cli changed"
+    },
+    {
+      "title": "What happens when cron runs it",
+      "mermaid": "flowchart TB\n  start[cron 08:00 Monday] --> q{--csv passed?}\n  q -- yes --> w[write weekly.csv]\n  q -- no --> s[post HTML to Slack]\n  w --> s"
+    }
+  ],
+  "decisions": [
+    {"what": "Reuse build_rows() instead of a second query.", "why": "The CSV and the Slack report then can't disagree."},
+    {"what": "Use the stdlib csv module.", "why": "pandas is not a dependency of this repo."}
+  ],
+  "assumptions": ["The ops team opens the file in Google Sheets, so UTF-8 without a BOM is fine."],
+  "warnings": ["I have not run it against real BigQuery data yet. Row counts are unchecked."]
+}
