@@ -22,7 +22,7 @@ billy's Claude Code harness as one plugin repo, installed from tags of main. Edi
 
 ## Gripes
 
-`bstack gripe` files a gripe locally (its skill, `gripe`, is in `legacy/` until it is revived) in `~/.bstack/gripes/<id>/`, with a summary of this session's trace and the raw transcript. Nothing is posted anywhere. `bstack gripe list` shows the open ones, and a bstack main commit that mentions `gripe-<id>` closes one.
+`bstack gripe` (and its skill, `/bstack:gripe`) files a gripe locally in `~/.bstack/gripes/<id>/`, with a summary of this session's trace and the raw transcript. Nothing is posted anywhere. `bstack gripe list` shows the open ones, and a bstack main commit that mentions `gripe-<id>` closes one.
 
 ## Tests
 
