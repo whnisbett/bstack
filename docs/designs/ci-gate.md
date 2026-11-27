@@ -88,6 +88,8 @@ All of these run in a sandbox. `BSTACK_HOME`, `CLAUDE_HOME` and `BSTACK_REPO` po
 
 ### Layer 3: merge tiers and `bin/bstack-merge`
 
+> **Replaced 2026-11-26.** A GitHub Actions workflow does the merging instead of a local command. `.github/workflows/automerge.yml` runs after `check` passes and asks `script/merge-eligible` whether every changed path is on its allowed list (`docs/`, `CHANGELOG.md`, `TODOS.md`). A renamed file is checked under its old name too. Every other PR gets the `needs-billy` label. A rule that let code merge with any test change was dropped, because a no-op test would satisfy it. Eval-gated merges were ruled out for skill edits. The text below is the earlier design, kept for history.
+
 - The merge logic lives in its own command, `bin/bstack-merge` (Python), which is T2. Agents, billy and the guard all call `bstack-merge` directly. `bin/bstack` has no merge subcommand.
 - `.bstack/tiers` holds only plain path globs:
   - **T0 (merges on green):** `docs/**`, `CHANGELOG.md`, `TODOS.md`.

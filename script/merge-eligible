@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""Decides whether a PR may merge without billy, from its changed files.
+
+  gh api --paginate repos/OWNER/REPO/pulls/N/files -q '.[]' | script/merge-eligible
+
+Reads one GitHub "PR file" JSON object per line. Prints MERGE and exits 0 when every
+changed path is on ALLOWED, or prints one "needs billy:" line per other path and exits 10.
+A renamed file is checked under its old name too. The automerge workflow runs main's copy
+of this script, so a PR cannot change the rules it is judged by.
+"""
+
+import json
+import sys
+from fnmatch import fnmatch
+
+ALLOWED = ["docs/*", "CHANGELOG.md", "TODOS.md"]
+
+
+def allowed(path):
+    return any(fnmatch(path, p) for p in ALLOWED)
+
+
+def reasons(files):
+    if not files:
+        return ["the PR changes no files"]
+    out = []
+    for f in files:
+        for path in (f["filename"], f.get("previous_filename")):
+            if path and not allowed(path):
+                out.append(f"{path} is not on the automerge list")
+    return out
+
+
+def main():
+    files = [json.loads(line) for line in sys.stdin if line.strip()]
+    problems = reasons(files)
+    for p in problems:
+        print(f"needs billy: {p}")
+    if problems:
+        return 10
+    print("MERGE")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
