@@ -91,3 +91,10 @@ Releases 1 and 2 are built and live. Each item below waits on its trigger in "De
 - **Effort estimate:** human M / CC S
 - **Priority:** P3
 - **Depends on / blocked by:** a second repo that wants this setup.
+
+## Small test and guard gaps from the PR #2 review
+
+- **What:** `t_prune` in `tests/install_test.sh` checks for at most 4 live folders, so it passes when pruning deletes too much. It should check for exactly 4. `script/prose-guard` misses banned words wrapped in curly quotes.
+- **Context:** Found in the PR #2 review on 2026-11-26 and left for later.
+- **Effort estimate:** human S / CC S
+- **Priority:** P3
