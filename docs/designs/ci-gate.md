@@ -24,7 +24,6 @@ bstack is the first repo to get this setup, and it is also where the reusable ve
 - The repo is private on a free GitHub account, and billy won't pay for Pro (about $4 a month). Free private repos get no branch protection, no rulesets and no environment protection rules.
 - The repo stays private because `home/CLAUDE.md`, `home/settings.json`, `skills/keats/references/morning.md` and two design docs mention Augmodo systems.
 - bstack is personal. It gets no Jira keys, no Augmodo systems and no GitHub issues.
-- bstack is billy's own stack with few external dependencies. Standard CLI tools (shellcheck, shfmt, ruff, jq) are fine. pstack and other plugin packs are not installed. Useful pstack behavior is copied into bstack under its MIT license.
 - billy's global `CLAUDE.md` rule 2 requires his approval each time before any `git push`. Automerge needs a written exception to that rule for bstack (Open Question 1).
 - The bstack plugin is installed at user scope, so its hooks run in every repo billy opens, including Augmodo repos. Every hook in this plan has to do nothing in a repo that hasn't opted in.
 - CI holds no secrets. GitHub gives repo secrets to `pull_request` runs from same-repo branches and runs the PR's own copy of the workflow. A secret that can write to main would let any agent PR push to main.
@@ -188,7 +187,7 @@ All of these run in a sandbox. `BSTACK_HOME`, `CLAUDE_HOME` and `BSTACK_REPO` po
 3. **Agent identity.** On the free route, agents still push as billy. Signed approvals and the web-flow signature check (d5b) stop a forged `Merged-by: billy` and direct pushes. The remaining gap is an agent calling `gh pr merge` itself on a T2 PR: GitHub signs that merge, but it carries no valid `Approval-sig`, so the install gate refuses it. billy stays on free GitHub (decision 2026-11-26).
 4. **Reviewer cost (Phase 2).** The T1 `/interrogate` run costs tokens on every T1 PR. Stop rule (d6b): if the median over the first 10 T1 PRs exceeds 150k tokens, prose-only `SKILL.md` diffs move to T0 plus the prose check.
 5. **Deferred practices.** Dependabot PRs for the pinned actions wait until there are enough pins to matter. Mutation testing waits for `bstack ci init`, where Python and TypeScript repos benefit from it. A nightly fuzz-and-review run on main (D3's verifier idea, run after merge) waits until agents merge in parallel, and is in TODOS.md. A second-person review and a separate agent identity need approach B.
-6. **gstack overlap.** `bstack-merge` takes over the merge step from gstack `/ship` for bstack, which is part of the separate work of moving gstack skills into bstack.
+6. **gstack overlap.** `bstack-merge` takes over the merge step from gstack `/ship` for bstack.
 
 ## Success Criteria
 
