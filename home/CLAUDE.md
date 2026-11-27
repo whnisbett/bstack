@@ -57,3 +57,6 @@ When a task is a question, comparison, or lookup rather than a code change:
 # Coding
 1. Each Superset workspace is an isolated git worktree. Work on the branch you are given; do not switch branches or touch main.
 2. Commit only when asked.
+
+# bstack models
+@~/.claude/bstack-models.md
