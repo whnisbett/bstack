@@ -3,47 +3,31 @@
 
   gh api --paginate repos/OWNER/REPO/pulls/N/files -q '.[]' | script/merge-eligible
 
-Reads one GitHub "PR file" JSON object per line. Prints MERGE and exits 0, or prints one
-"needs billy:" line per reason and exits 10. The automerge workflow runs main's copy of this
-script, so a PR cannot change the rules it is judged by.
+Reads one GitHub "PR file" JSON object per line. Prints MERGE and exits 0 when every
+changed path is on ALLOWED, or prints one "needs billy:" line per other path and exits 10.
+A renamed file is checked under its old name too. The automerge workflow runs main's copy
+of this script, so a PR cannot change the rules it is judged by.
 """
 
 import json
 import sys
 from fnmatch import fnmatch
 
-DOCS = ["docs/*", "CHANGELOG.md", "TODOS.md"]
-CODE = ["bin/bstack", "bin/bstack-watch", "skills/*/scripts/*"]
-TESTS = ["tests/*"]
-MAX_CHANGED_LINES = 400
+ALLOWED = ["docs/*", "CHANGELOG.md", "TODOS.md"]
 
 
-def matches(path, patterns):
-    return any(fnmatch(path, p) for p in patterns)
+def allowed(path):
+    return any(fnmatch(path, p) for p in ALLOWED)
 
 
 def reasons(files):
-    out = []
     if not files:
         return ["the PR changes no files"]
-    changed_lines = sum(f.get("additions", 0) + f.get("deletions", 0) for f in files)
-    if changed_lines > MAX_CHANGED_LINES:
-        out.append(f"{changed_lines} changed lines is over the {MAX_CHANGED_LINES}-line limit")
-    has_code = has_test = False
+    out = []
     for f in files:
-        path, status = f["filename"], f.get("status", "modified")
-        if status in ("removed", "renamed"):
-            out.append(f"{path} is {status}")
-        elif matches(path, TESTS):
-            has_test = True
-            if f.get("deletions", 0):
-                out.append(f"{path} has lines removed from a test")
-        elif matches(path, CODE):
-            has_code = True
-        elif not matches(path, DOCS):
-            out.append(f"{path} is not on the automerge list")
-    if has_code and not has_test:
-        out.append("code changed with no change under tests/")
+        for path in (f["filename"], f.get("previous_filename")):
+            if path and not allowed(path):
+                out.append(f"{path} is not on the automerge list")
     return out
 
 
