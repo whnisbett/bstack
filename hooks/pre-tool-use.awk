@@ -1,4 +1,4 @@
-# Decides one GitHub Copilot PreToolUse call for pstack. Run after json.awk,
+# Decides one GitHub Copilot PreToolUse call for bstack. Run after json.awk,
 # sheet.awk, and script-contracts.awk, with the payload on stdin. Prints one decision
 # object, or nothing, which leaves the call to Copilot's normal permission flow.
 # Copilot sends Claude-format input to PascalCase hooks, so `view` arrives as
@@ -9,9 +9,9 @@ BEGIN {
   else { tool = jget("/toolName"); P = "/toolArgs" }
   if (JT[P] != "object") exit 0
   cwd = jget("/cwd")
-  root = ENVIRON["PSTACK_ROOT"]
-  real = ENVIRON["PSTACK_REAL_ROOT"]
-  sheet = ENVIRON["PSTACK_SHEET"]
+  root = ENVIRON["BSTACK_ROOT"]
+  real = ENVIRON["BSTACK_REAL_ROOT"]
+  sheet = ENVIRON["BSTACK_SHEET"]
   if (tool == "Read" || tool == "view") view_rule()
   else if (tool == "Agent" || tool == "Task" || tool == "task") task_rule()
   else if (tool == "Bash" || tool == "bash") script_rule(arg("command"))
@@ -42,22 +42,22 @@ function view_rule(    path) {
   if (under(path, root) || under(path, real)) allow()
 }
 
-# A pstack agent dispatched with an explicit model must use one of the user's
+# A bstack agent dispatched with an explicit model must use one of the user's
 # saved choices in a valid sheet. A call with no model, or for another agent,
 # is not ours.
 function task_rule(    type, model) {
   type = arg("agent_type")
   model = arg("model")
-  if (JBAD || index(type, "pstack:") != 1 || model == "") return
+  if (JBAD || index(type, "bstack:") != 1 || model == "") return
   if (!sheet_read(sheet) || sheet_problems() != "") return
   if (model in SHEET_MODELS) return
   if (MODEL_LIST == "") {
-    deny("pstack model check: every role in the user's saved pstack model choices (" sheet ") is inherit-parent or auto, so call `task` for " type " without `model`.")
+    deny("bstack model check: every role in the user's saved bstack model choices (" sheet ") is inherit-parent or auto, so call `task` for " type " without `model`.")
     return
   }
-  deny("pstack model check: `" model "` is not one of the user's saved pstack model choices (" sheet "). Set `model` to the model saved for this role: one of " MODEL_LIST "." \
+  deny("bstack model check: `" model "` is not one of the user's saved bstack model choices (" sheet "). Set `model` to the model saved for this role: one of " MODEL_LIST "." \
     (MODEL_ALIASES ? " A role saved as inherit-parent or auto omits `model`." : "") \
-    " To change the choices, the user reruns setup-pstack.")
+    " To change the choices, the user reruns setup-bstack.")
 }
 
 # Tokenize a strict shell form, then let the registered script contract select

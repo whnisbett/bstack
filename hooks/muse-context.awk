@@ -1,7 +1,7 @@
-# Prints the Muse SessionStart output as plain text: the poteto-mode
+# Prints the Muse SessionStart output as plain text: the bstack-mode
 # mandate, then the saved model choices when the sheet has any. Run after
-# setup-pstack's sheet.awk, with the sheet as input, -v found=<1 when the
-# sheet exists>, and PSTACK_HOOKS=<this directory> in the environment.
+# setup-bstack's sheet.awk, with the sheet as input, -v found=<1 when the
+# sheet exists>, and BSTACK_HOOKS=<this directory> in the environment.
 # Only known role lines whose entries are model IDs or aliases reach the
 # output, rebuilt from their checked values, so no other text in the sheet
 # does. Unlike the Copilot sheet check, a panel of one vendor is fine here:
@@ -25,7 +25,7 @@ END {
 }
 
 function emit(name,    file, line) {
-  file = ENVIRON["PSTACK_HOOKS"] "/" name
+  file = ENVIRON["BSTACK_HOOKS"] "/" name
   while ((getline line < file) > 0) print line
   close(file)
 }

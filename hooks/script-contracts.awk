@@ -3,10 +3,10 @@
 BEGIN {
   CONTRACT["skills/show-me-your-work/scripts/log.sh"] = "log"
   CONTRACT["skills/reflect/scripts/find-transcript.mjs"] = "transcript"
-  CONTRACT["skills/setup-pstack/scripts/check-sheet.sh"] = "optional-path"
-  CONTRACT["skills/poteto-mode/scripts/check-playbooks.mjs"] = "optional-path"
-  CONTRACT["skills/poteto-mode/scripts/worktree-audit.mjs"] = "paths"
-  CONTRACT["skills/poteto-mode/scripts/resume.mjs"] = "resume"
+  CONTRACT["skills/setup-bstack/scripts/check-sheet.sh"] = "optional-path"
+  CONTRACT["skills/bstack-mode/scripts/check-playbooks.mjs"] = "optional-path"
+  CONTRACT["skills/bstack-mode/scripts/worktree-audit.mjs"] = "paths"
+  CONTRACT["skills/bstack-mode/scripts/resume.mjs"] = "resume"
 }
 
 function script_contract(script, runner, T, first, n,    kind, count, i) {

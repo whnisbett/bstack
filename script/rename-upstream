@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""Applies third_party/pstack/renames.tsv to the copied pstack tree (skills/, agents/, hooks/, models.json).
+
+Each line is a Python regex and its replacement, tab-separated, applied in order. URLs are left
+alone so links back to the upstream repos keep working. Paths whose names match a rule are renamed
+too. Rerun after copying a newer pstack port. Prints the names that still mention pstack or poteto
+and exits 1 if any remain.
+"""
+
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+TARGETS = [ROOT / "skills", ROOT / "agents", ROOT / "hooks", ROOT / "models.json"]
+URL = re.compile(r"https?://[^\s)>\]\"'`]+")
+LEFTOVER = re.compile(r"(?<![A-Za-z])(pstack|poteto)", re.IGNORECASE)
+
+
+def rules():
+    out = []
+    for line in (ROOT / "third_party/pstack/renames.tsv").read_text().splitlines():
+        if line.strip():
+            pattern, replacement = line.split("\t")
+            out.append((re.compile(pattern), replacement))
+    return out
+
+
+def rename_text(text, rs):
+    urls = []
+
+    def keep(m):
+        urls.append(m.group(0))
+        return f"\0URL{len(urls) - 1}\0"
+
+    text = URL.sub(keep, text)
+    for pattern, replacement in rs:
+        text = pattern.sub(replacement, text)
+    return re.sub(r"\0URL(\d+)\0", lambda m: urls[int(m.group(1))], text)
+
+
+def files():
+    for t in TARGETS:
+        if t.is_file():
+            yield t
+        elif t.is_dir():
+            yield from (p for p in t.rglob("*") if p.is_file())
+
+
+def main():
+    rs = rules()
+    for path in files():
+        try:
+            text = path.read_text()
+        except UnicodeDecodeError:
+            continue
+        new = rename_text(text, rs)
+        if new != text:
+            path.write_text(new)
+    for t in TARGETS:
+        if not t.is_dir():
+            continue
+        for path in sorted(t.rglob("*"), key=lambda p: len(p.parts), reverse=True):
+            new_name = rename_text(path.name, rs)
+            if new_name != path.name:
+                path.rename(path.with_name(new_name))
+    left = []
+    for path in files():
+        rel = path.relative_to(ROOT)
+        if LEFTOVER.search(str(rel)):
+            left.append(f"{rel}: path")
+        try:
+            text = path.read_text()
+        except UnicodeDecodeError:
+            continue
+        for n, line in enumerate(URL.sub("", text).splitlines(), 1):
+            if LEFTOVER.search(line):
+                left.append(f"{rel}:{n}: {line.strip()[:120]}")
+    for line in left:
+        print(line)
+    return 1 if left else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -12,35 +12,35 @@ fi
 case "$runtime" in
   agy)
     # Antigravity starts hooks in the plugin root.
-    sheet="$HOME/.gemini/config/pstack-models.md"
-    reader=./skills/setup-pstack/scripts/read-sheet.sh
+    sheet="$HOME/.gemini/config/bstack-models.md"
+    reader=./skills/setup-bstack/scripts/read-sheet.sh
     ;;
   claude)
-    sheet="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/pstack-models.md"
+    sheet="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bstack-models.md"
     # A sheet committed with the project replaces the user's in that project.
     # Claude Code may start in a subdirectory, so look at the repository root.
     if [ -n "${CLAUDE_PROJECT_DIR:-}" ]; then
       root=$(git -C "$CLAUDE_PROJECT_DIR" rev-parse --show-toplevel 2>/dev/null) || root=$CLAUDE_PROJECT_DIR
-      [ ! -f "$root/.claude/pstack-models.md" ] || sheet="$root/.claude/pstack-models.md"
+      [ ! -f "$root/.claude/bstack-models.md" ] || sheet="$root/.claude/bstack-models.md"
     fi
-    reader="${CLAUDE_PLUGIN_ROOT}/skills/setup-pstack/scripts/read-sheet.sh"
+    reader="${CLAUDE_PLUGIN_ROOT}/skills/setup-bstack/scripts/read-sheet.sh"
     ;;
   minimax)
     # MiniMax Code withholds MINIMAX_DATA_DIR from hooks and its bash tool.
-    sheet="$HOME/.minimax/pstack-models.md"
-    reader="${MINIMAX_PLUGIN_ROOT}/skills/setup-pstack/scripts/read-sheet.sh"
+    sheet="$HOME/.minimax/bstack-models.md"
+    reader="${MINIMAX_PLUGIN_ROOT}/skills/setup-bstack/scripts/read-sheet.sh"
     ;;
   codex)
-    sheet="${CODEX_HOME:-$HOME/.codex}/pstack-models.md"
+    sheet="${CODEX_HOME:-$HOME/.codex}/bstack-models.md"
     # Codex expands ${CLAUDE_PLUGIN_ROOT} in the command string but may not
     # set it in the hook's environment, so fall back to this script's own
     # location. The root then serves the reader and the mandate below.
     : "${CLAUDE_PLUGIN_ROOT:=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)}"
-    reader="${CLAUDE_PLUGIN_ROOT}/skills/setup-pstack/scripts/read-sheet.sh"
+    reader="${CLAUDE_PLUGIN_ROOT}/skills/setup-bstack/scripts/read-sheet.sh"
     ;;
   copilot)
-    sheet="${COPILOT_HOME:-$HOME/.copilot}/pstack-models.md"
-    reader="${COPILOT_PLUGIN_ROOT}/skills/setup-pstack/scripts/read-sheet.sh"
+    sheet="${COPILOT_HOME:-$HOME/.copilot}/bstack-models.md"
+    reader="${COPILOT_PLUGIN_ROOT}/skills/setup-bstack/scripts/read-sheet.sh"
     ;;
   muse)
     # On Windows the manifest's PowerShell hook owns Muse. `uname -s` names a
@@ -49,8 +49,8 @@ case "$runtime" in
       MINGW*|MSYS*|CYGWIN*|Windows_NT) exit 0 ;;
     esac
     [ "${OS:-}" != Windows_NT ] || exit 0
-    sheet="${XDG_CONFIG_HOME:-$HOME/.config}/muse/pstack-models.md"
-    reader="${MUSE_PLUGIN_ROOT}/skills/setup-pstack/scripts/read-sheet.sh"
+    sheet="${XDG_CONFIG_HOME:-$HOME/.config}/muse/bstack-models.md"
+    reader="${MUSE_PLUGIN_ROOT}/skills/setup-bstack/scripts/read-sheet.sh"
     ;;
   *)
     echo "session-start.sh: unknown runtime '${1:-}' (expected agy, claude, codex, copilot, or muse)" >&2
@@ -65,9 +65,9 @@ if [ -f "$sheet" ] && [ -r "$sheet" ] && normalized=$(sh "$reader" "$sheet"); th
 else
   normalized=
 fi
-# PSTACK_SESSION_HOOK=off reaches sessions whose home starts empty, such as
+# BSTACK_SESSION_HOOK=off reaches sessions whose home starts empty, such as
 # Claude Code cloud sessions, where no user sheet survives.
-if [ "${PSTACK_SESSION_HOOK:-}" = off ] || printf '%s\n' "$normalized" | grep -qx 'session hook: off'; then
+if [ "${BSTACK_SESSION_HOOK:-}" = off ] || printf '%s\n' "$normalized" | grep -qx 'session hook: off'; then
   [ "$runtime" != agy ] || printf '{}\n'
   exit 0
 fi
@@ -82,9 +82,9 @@ fi
 # to the mandate, and the agent never reads the file. The hooks directory goes
 # through the environment, since awk expands backslash escapes in a -v value.
 if [ "$runtime" = copilot ]; then
-  printf '%s\n' "$normalized" | PSTACK_HOOKS="${COPILOT_PLUGIN_ROOT}/hooks" LC_ALL=C awk -v found="$found" \
+  printf '%s\n' "$normalized" | BSTACK_HOOKS="${COPILOT_PLUGIN_ROOT}/hooks" LC_ALL=C awk -v found="$found" \
     -f "${COPILOT_PLUGIN_ROOT}/hooks/json.awk" \
-    -f "${COPILOT_PLUGIN_ROOT}/skills/setup-pstack/scripts/sheet.awk" \
+    -f "${COPILOT_PLUGIN_ROOT}/skills/setup-bstack/scripts/sheet.awk" \
     -f "${COPILOT_PLUGIN_ROOT}/hooks/copilot-context.awk"
   exit 0
 fi
@@ -93,8 +93,8 @@ fi
 # mechanism, so the hook adds the sheet's known role lines to the Muse
 # mandate itself, rebuilt from their checked values.
 if [ "$runtime" = muse ]; then
-  printf '%s\n' "$normalized" | PSTACK_HOOKS="${MUSE_PLUGIN_ROOT}/hooks" LC_ALL=C awk -v found="$found" \
-    -f "${MUSE_PLUGIN_ROOT}/skills/setup-pstack/scripts/sheet.awk" \
+  printf '%s\n' "$normalized" | BSTACK_HOOKS="${MUSE_PLUGIN_ROOT}/hooks" LC_ALL=C awk -v found="$found" \
+    -f "${MUSE_PLUGIN_ROOT}/skills/setup-bstack/scripts/sheet.awk" \
     -f "${MUSE_PLUGIN_ROOT}/hooks/muse-context.awk"
   exit 0
 fi

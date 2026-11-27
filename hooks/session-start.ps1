@@ -93,7 +93,7 @@ function ModelSheet([string[]] $lines) {
 switch -CaseSensitive ($Runtime) {
     'codex' {
         $sheetRoot = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
-        $sheet = Join-Path $sheetRoot 'pstack-models.md'
+        $sheet = Join-Path $sheetRoot 'bstack-models.md'
         $context = 'session-start-context.md'
     }
     'muse' {
@@ -107,12 +107,12 @@ switch -CaseSensitive ($Runtime) {
         # Muse drops USERPROFILE from the hook environment.
         $userProfile = if ($env:USERPROFILE) { $env:USERPROFILE } else { [System.Environment]::GetFolderPath('UserProfile') }
         $sheetRoot = if ($env:XDG_CONFIG_HOME) { $env:XDG_CONFIG_HOME } else { Join-Path $userProfile '.config' }
-        $sheet = Join-Path (Join-Path $sheetRoot 'muse') 'pstack-models.md'
+        $sheet = Join-Path (Join-Path $sheetRoot 'muse') 'bstack-models.md'
         $context = 'session-start-muse.md'
     }
     'copilot' {
         $sheetRoot = if ($env:COPILOT_HOME) { $env:COPILOT_HOME } else { Join-Path $env:USERPROFILE '.copilot' }
-        $sheet = Join-Path $sheetRoot 'pstack-models.md'
+        $sheet = Join-Path $sheetRoot 'bstack-models.md'
         $context = 'session-start-context.md'
     }
     default {
@@ -134,7 +134,7 @@ if (Test-Path -LiteralPath $sheet -PathType Leaf) {
         $sheetLines = ($encoding.GetString($bytes) -replace '^\uFEFF', '') -split "`n" | ForEach-Object { $_ -replace "`r$", '' }
     } catch { }
 }
-if ('off'.Equals($env:PSTACK_SESSION_HOOK, [System.StringComparison]::Ordinal) -or (HasOrdinal $sheetLines 'session hook: off')) {
+if ('off'.Equals($env:BSTACK_SESSION_HOOK, [System.StringComparison]::Ordinal) -or (HasOrdinal $sheetLines 'session hook: off')) {
     exit 0
 }
 

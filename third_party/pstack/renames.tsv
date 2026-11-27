@@ -1,0 +1,8 @@
+(?<![A-Za-z])poteto-mode	bstack-mode
+(?<![A-Za-z])poteto-agent	bstack-agent
+(?<![A-Za-z])poteto-help	bstack-help
+Poteto (mode|help|subagent)	bstack \1
+poteto's agent style	billy's agent style
+Use for poteto, 	Use for bstack, 
+PSTACK_	BSTACK_
+(?<![A-Za-z])pstack	bstack

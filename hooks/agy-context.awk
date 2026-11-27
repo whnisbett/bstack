@@ -1,5 +1,5 @@
 # Prints the Antigravity SessionStart output: one JSON object whose injectSteps
-# systemMessage is the poteto-mode mandate for Antigravity. Run after json.awk.
+# systemMessage is the bstack-mode mandate for Antigravity. Run after json.awk.
 { lines[++n] = $0 }
 
 END {
