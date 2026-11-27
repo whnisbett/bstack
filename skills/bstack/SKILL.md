@@ -11,7 +11,7 @@ Read the request and do the one matching row. If none matches, list the rows and
 
 | request | action |
 |---|---|
-| a named bstack skill (keats, envoy, harness-audit, closeout-session, diagnose, grill-me, tradeoffs, vault-research, gripe, harness-ab-test) | invoke `bstack:<skill>` with the rest of the request as arguments |
+| a named bstack skill (keats, envoy, harness-audit, closeout-session, diagnose, grill-me, tradeoffs, vault-research, gripe, harness-ab-test, show-and-tell, design-riff) | invoke `bstack:<skill>` with the rest of the request as arguments |
 | what tag is live, what version | `cat ~/.bstack/CURRENT`, then the newest entry in `~/Projects/bstack/CHANGELOG.md` |
 | what changed since tag X | `git -C ~/Projects/bstack log --oneline <X>..$(cat ~/.bstack/CURRENT)` |
 | try a branch or an edit before installing | give billy `claude --plugin-dir <checkout path>`. That session loads the checkout in place of the installed bstack, under both `/<skill>` and `/bstack:<skill>`. Other sessions keep the installed tag |
