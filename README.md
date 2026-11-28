@@ -24,9 +24,13 @@ billy's Claude Code harness as one plugin repo, installed from tags of main. Edi
 
 `bstack gripe` (and its skill, `/bstack:gripe`) files a gripe locally in `~/.bstack/gripes/<id>/`, with a summary of this session's trace and the raw transcript. Nothing is posted anywhere. `bstack gripe list` shows the open ones, and a bstack main commit that mentions `gripe-<id>` closes one.
 
+## majordomo
+
+`/bstack:majordomo` keeps billy's list for the day in `~/.bstack/majordomo/YYYY-MM-DD.md`. Each run scans the sources in `~/.bstack/majordomo/sources.md` (kept out of this repo; template in `skills/majordomo/sources.example.md`), carries unfinished rows with a rolled count, and proposes the list. `skills/majordomo/scripts/day.py board` prints what's left without an agent. keats, which it replaces, stays in `legacy/`.
+
 ## Tests
 
-`tests/install_test.sh` (install.sh), `tests/ab_test.sh` (bin/bstack ab, plus ruff) and `tests/watch_test.sh` (bin/bstack-watch) and `tests/gripe_test.sh` (bin/bstack gripe) run against temp folders and fakes. 
+`tests/install_test.sh` (install.sh), `tests/ab_test.sh` (bin/bstack ab, plus ruff) and `tests/watch_test.sh` (bin/bstack-watch) `tests/gripe_test.sh` (bin/bstack gripe) and `tests/majordomo_test.sh` (majordomo's day.py) run against temp folders and fakes. 
 
 ## First install on a machine
 
