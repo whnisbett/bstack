@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>keats vs majordomo</title>
+<style>
+:root{
+  --bg:#0f1115; --panel:#161a21; --term:#0b0d10; --line:#262c36;
+  --fg:#d6dae1; --dim:#7d8693; --accent:#e0b45c; --green:#7cc489; --red:#e07a6f;
+  --blue:#7fb2e5; --violet:#b79be8; --old:#c9846a; --new:#6fbfb0;
+}
+*{box-sizing:border-box}
+html{scroll-snap-type:y mandatory}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+section{min-height:100vh;scroll-snap-align:start;padding:40px 24px 56px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:18px;max-width:1500px;margin:0 auto}
+h1{font-size:34px;margin:0}
+h2{font-size:24px;margin:0}
+.n{color:var(--dim);font-weight:400;margin-right:10px}
+.cap{color:var(--dim);margin:0;max-width:900px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:18px;flex:1;min-height:0}
+@media (max-width:1000px){.cols{grid-template-columns:1fr}}
+.side{display:flex;flex-direction:column;min-width:0}
+.tag{font:600 12px/1 ui-monospace,Menlo,monospace;letter-spacing:.08em;text-transform:uppercase;padding:8px 12px;border:1px solid var(--line);border-bottom:none;border-radius:8px 8px 0 0;background:var(--panel);display:flex;justify-content:space-between}
+.tag.old{color:var(--old)} .tag.new{color:var(--new)}
+.tag span{color:var(--dim);text-transform:none;letter-spacing:0;font-weight:400}
+pre{margin:0;background:var(--term);border:1px solid var(--line);border-radius:0 0 8px 8px;padding:16px;overflow:auto;max-height:74vh;font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre;color:var(--fg)}
+.p{color:var(--green)} .u{color:#fff;font-weight:600} .d{color:var(--dim)} .a{color:var(--accent)}
+.r{color:var(--red)} .b{color:var(--blue)} .v{color:var(--violet)} .o{color:var(--old)} .t{color:var(--new)}
+.note{font-size:13px;color:var(--dim);border-left:3px solid var(--line);padding-left:10px;margin:0}
+table{border-collapse:collapse;font-size:15px;max-width:900px}
+td,th{border-bottom:1px solid var(--line);padding:10px 14px;text-align:left;vertical-align:top}
+th{color:var(--dim);font-weight:500}
+td.o{color:var(--old)} td.t{color:var(--new)}
+.legend{display:flex;gap:24px;flex-wrap:wrap;font-size:14px;color:var(--dim)}
+.legend b.o{color:var(--old)} .legend b.t{color:var(--new)}
+</style>
+</head>
+<body>
+
+<section>
+  <h1>One Thursday, two ways</h1>
+  <p class="cap">Each slide is one moment of the day, shown as it would look in the terminal. The left terminal is keats as it ran from 11-09 to 11-24. The right terminal is the proposed smallest version of majordomo. Scroll down; each slide snaps into place.</p>
+  <div class="legend">
+    <div><b class="o">keats (legacy)</b>: four phases (plan, triage, exec, wrap), D-questions, a hold screen, Paradev labels.</div>
+    <div><b class="t">majordomo (proposed)</b>: <code>/majordomo</code> plus <code>majordomo board</code>, one day file, Jira.</div>
+  </div>
+  <p class="note">The people, tickets and messages are made up. Nothing on the right side exists yet. Box-drawn panels stand for AskUserQuestion prompts.</p>
+</section>
+
+<section>
+  <h2><span class="n">1</span>Start the day</h2>
+  <p class="cap">keats walks through preflight, intake and a close-out of the tracker before it asks anything. majordomo does one scan from the last run and goes straight to a list.</p>
+  <div class="cols">
+    <div class="side"><div class="tag old">keats <span>~3 min, 1 question</span></div>
+<pre><span class="p">❯</span> <span class="u">/keats morning</span>
+
+<span class="a">Phase: plan [1/6 preflight]</span>
+  <span class="g p">✓</span> Paradev tracker   <span class="p">✓</span> Slack   <span class="r">✗</span> gcloud: Reauthentication failed
+  → running gcloud auth login --brief in the background.
+    Click your account in the browser tab.
+  <span class="p">✓</span> gcloud
+
+<span class="a">Phase: plan [2/6 intake]</span>  window: since Wed 21:12 (last wrap)
+  Slack: DMs, mentions, your messages · Linear comments: skipped
+  4 new requests · 1 duplicate · 3 handled  <span class="d">(held for step 4)</span>
+
+<span class="a">Phase: plan [3/6 close-out]</span>
+  take_stock.py --since 2026-12-02 … <span class="b">46 open tasks</span>
+  Waited on billy:
+  - BILLY-54 KPI MVP (rolled:5, <span class="r">AVOIDED</span>)
+  - BILLY-63 labeling ETL (waiting on Lan + Matt)
+  Avoided (rolled 2+):
+  - BILLY-54 (5)  - BILLY-63 (2)  - BILLY-74 (2)
+  - BILLY-89 (2)  - BILLY-72 (2)
+
+<span class="d">┌──────────────────────────────────────────────────────┐</span>
+<span class="d">│</span> <span class="a">PLAN [3/6 close-out]</span> | triage | exec | wrap
+<span class="d">│</span> D1: gcloud expired again. Should preflight run the
+<span class="d">│</span>     login itself from now on?
+<span class="d">│</span>
+<span class="d">│</span> ELI10: Your Google login expires every day and the
+<span class="d">│</span> morning stops on it. Preflight can start it for you.
+<span class="d">│</span> Recommendation: yes, it saves a step every morning
+<span class="d">│</span>
+<span class="d">│</span> <span class="p">❯</span> 1. Yes (Recommended)
+<span class="d">│</span>   2. No, ask me each time
+<span class="d">└──────────────────────────────────────────────────────┘</span></pre></div>
+    <div class="side"><div class="tag new">majordomo <span>~1 min, no question yet</span></div>
+<pre><span class="p">❯</span> <span class="u">/majordomo</span>
+
+Scanning since <span class="b">Wed 18:40</span> (your last run)…
+  Slack      DMs 6 · mentions 4 · your own messages 11
+  Jira       assigned to you or mentioning you: 18 open, 2 changed
+  Yesterday  7 rows, <span class="a">3 not done</span>
+
+Found:
+  4 new asks
+  2 already handled  <span class="d">(you replied in the thread, or reacted)</span>
+  1 duplicate        <span class="d">(already OBS-212)</span>
+
+Building today's list…</pre></div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="n">2</span>Plan the day</h2>
+  <p class="cap">keats interviews you over several questions: the diff, the weekly anchors, your picks, each In Progress item, the routing buckets, then a write batch. majordomo proposes one list, and you accept or edit it.</p>
+  <div class="cols">
+    <div class="side"><div class="tag old">keats <span>D2–D9, 8 questions</span></div>
+<pre><span class="d">┌──────────────────────────────────────────────────────┐</span>
+<span class="d">│</span> plan ✓ | <span class="a">PLAN [4/6 interview]</span> | triage | exec | wrap
+<span class="d">│</span> D2: Intake found these 4 things. What am I missing?
+<span class="d">│</span> - Sam: review eval PR #214 before standup
+<span class="d">│</span> - Priya: PR reminder bot for #cv-systems
+<span class="d">│</span> - your promise to Theo: labeling numbers today
+<span class="d">│</span> - Dana: ETA on the stills backfill
+<span class="d">│</span> <span class="p">❯</span> 1. Nothing (Recommended)  2. Add tasks  3. Brain-dump
+<span class="d">└──────────────────────────────────────────────────────┘</span>
+<span class="d">┌──────────────────────────────────────────────────────┐</span>
+<span class="d">│</span> D3: This week's anchors (weeks/2026-W49.md):
+<span class="d">│</span> - 1 Studio QC live  - 2 KPI MVP signed  - 3 ingest
+<span class="d">│</span> Still right? <span class="p">❯</span> 1. Yes (Recommended)  2. Edit
+<span class="d">└──────────────────────────────────────────────────────┘</span>
+<span class="d">┌──────────────────────────────────────────────────────┐</span>
+<span class="d">│</span> D4: Pick 3-5 outcomes. Tag each 1/2/3 or off-anchor.
+<span class="d">│</span>     Name one checkpoint.  …
+<span class="d">└──────────────────────────────────────────────────────┘</span>
+<span class="d">  D5 BILLY-54 KPI MVP: done / back to Todo / split / keep?</span>
+<span class="d">  D6 BILLY-63 labeling ETL: done / back to Todo / split / keep?</span>
+<span class="d">  D7 BILLY-101 Studio QC: done / back to Todo / split / keep?</span>
+<span class="d">┌──────────────────────────────────────────────────────┐</span>
+<span class="d">│</span> plan ✓ | <span class="a">PLAN [5/6 writes]</span> | triage | exec | wrap
+<span class="d">│</span> D8: Routing. Move tickets between buckets.
+<span class="d">│</span>  route:billy     BILLY-54 KPI MVP, BILLY-110 PR #214
+<span class="d">│</span>  route:envoy     BILLY-101 Studio QC strategy
+<span class="d">│</span>  route:subagent  BILLY-112 PR-bot prior art
+<span class="d">│</span>  route:keats     BILLY-111 Theo numbers, BILLY-89 invite
+<span class="d">└──────────────────────────────────────────────────────┘</span>
+<span class="d">┌──────────────────────────────────────────────────────┐</span>
+<span class="d">│</span> D9: Approve this write batch?
+<span class="d">│</span> Writes:
+<span class="d">│</span>  1 + BILLY-110 review PR #214 (waited-on-by:sam)
+<span class="d">│</span>  2 + BILLY-111 send Theo labeling numbers
+<span class="d">│</span>  3 + BILLY-112 PR reminder bot prior art
+<span class="d">│</span>  4 ~ BILLY-54  +cos:today +route:billy → In Progress
+<span class="d">│</span>  5 ~ BILLY-101 +cos:today +route:envoy, anatomy brief
+<span class="d">│</span>  … 9 more label writes
+<span class="d">│</span> <span class="p">❯</span> 1. Apply all (Recommended)  2. Edit
+<span class="d">└──────────────────────────────────────────────────────┘</span>
+<span class="a">plan done, entering triage.</span>
+  envoy brief written to BILLY-101. Spawn line:
+    /envoy BILLY-101
+  subagent fired: BILLY-112 PR-bot prior art</pre></div>
+    <div class="side"><div class="tag new">majordomo <span>1–2 questions</span></div>
+<pre>Today, proposed. Pick, reorder or cut.
+
+  <span class="a">NEW</span>
+   1  Sam (DM 08:12): review eval PR #214 before standup
+   2  your promise to Theo (Wed 17:02): send labeling numbers
+   3  Dana on OBS-212: wants an ETA on the stills backfill
+   4  Priya (#cv-systems): PR reminder bot  <span class="d">no ticket</span>
+
+  <span class="a">CARRIED</span>
+   5  OBS-198 KPI MVP definitions        <span class="r">rolled 4 ⚑</span>
+   6  OBS-205 headcount UI requirements  rolled 1
+   7  BILLY-89 Remote.com invite         rolled 2
+
+<span class="d">┌──────────────────────────────────────────────────────┐</span>
+<span class="d">│</span> Today: 1, 2, 3, 5, 6 in that order. 7 moves to
+<span class="d">│</span> tomorrow. 4 needs a Jira ticket.
+<span class="d">│</span>
+<span class="d">│</span> <span class="p">❯</span> 1. Yes, as proposed (Recommended)
+<span class="d">│</span>   2. Edit the list
+<span class="d">│</span>   3. Brain-dump first
+<span class="d">└──────────────────────────────────────────────────────┘</span>
+
+<span class="d">┌──────────────────────────────────────────────────────┐</span>
+<span class="d">│</span> Jira writes (one approval):
+<span class="d">│</span>  + OBS ticket "PR reminder bot for #cv-systems"
+<span class="d">│</span>    filed with jira-ticket under the CV tooling epic
+<span class="d">│</span> <span class="p">❯</span> 1. File it (Recommended)  2. Skip
+<span class="d">└──────────────────────────────────────────────────────┘</span>
+
+Wrote ~/.bstack/majordomo/2026-12-03.md  (6 rows)</pre></div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="n">3</span>The item you keep avoiding</h2>
+  <p class="cap">keats labels it AVOIDED every morning and asks why at wrap. <code>/keats unblock</code> existed but was never run in 10 days. majordomo makes you choose on the spot. The "do it first with an agent" option produces a kickoff prompt that you review and launch yourself.</p>
+  <div class="cols">
+    <div class="side"><div class="tag old">keats <span>shown, not acted on</span></div>
+<pre><span class="d">(morning close-out)</span>
+  Avoided (rolled 2+): BILLY-54 KPI MVP (5) …
+
+<span class="d">(plan table)</span>
+  | BILLY-54 KPI MVP | anchor 2 | route:billy | exec #3 |
+
+<span class="d">(exec order: #1 and #2 run long; #3 never starts)</span>
+
+<span class="d">(wrap, step 3 rollover)</span>
+<span class="d">┌──────────────────────────────────────────────────────┐</span>
+<span class="d">│</span> plan ✓ | triage ✓ | exec ✓ | <span class="a">WRAP [3/6 rollover]</span>
+<span class="d">│</span> D21: BILLY-54 KPI MVP didn't finish. One line on why?
+<span class="d">│</span> <span class="p">❯</span> 1. Type a reason
+<span class="d">└──────────────────────────────────────────────────────┘</span>
+  <span class="u">› ran out of day again</span>
+  ~ BILLY-54 rolled:5 → <span class="r">rolled:6</span>
+
+<span class="d">  available all along, never used:</span>
+<span class="d">  /keats unblock BILLY-54</span></pre></div>
+    <div class="side"><div class="tag new">majordomo <span>forced choice at planning</span></div>
+<pre><span class="d">┌──────────────────────────────────────────────────────┐</span>
+<span class="d">│</span> OBS-198 KPI MVP definitions has rolled <span class="r">4 times</span>.
+<span class="d">│</span> Pick one:
+<span class="d">│</span>
+<span class="d">│</span> <span class="p">❯</span> 1. Do it first, with an agent (Recommended)
+<span class="d">│</span>      I write the kickoff prompt; you launch it
+<span class="d">│</span>   2. Cut it to a first step
+<span class="d">│</span>      "list the 17 KPIs, mark the 5 you're unsure of"
+<span class="d">│</span>   3. Drop it
+<span class="d">│</span>      back to Jira backlog, with a note on why
+<span class="d">└──────────────────────────────────────────────────────┘</span>
+  <span class="u">› 1</span>
+
+Kickoff prompt for a new Paradev workspace <span class="d">(on your clipboard)</span>:
+<span class="d">┌──────────────────────────────────────────────────────┐</span>
+<span class="d">│</span> /bstack-mode
+<span class="d">│</span> Goal: a signed-off list of KPI MVP definitions for
+<span class="d">│</span> Edo. Jira: OBS-198.
+<span class="d">│</span> Done when: each of the 17 KPIs has a definition,
+<span class="d">│</span> a source table and an owner, in the doc linked on
+<span class="d">│</span> OBS-198, and the open questions are listed for Edo.
+<span class="d">│</span> Context: OBS-198 comments; thread with Edo (11-18).
+<span class="d">│</span> Work with me interactively. Ask before sending
+<span class="d">│</span> anything to Edo.
+<span class="d">└──────────────────────────────────────────────────────┘</span>
+Review it, then paste it into a new workspace yourself.
+OBS-198 moved to the top of today's list.
+
+<span class="t">note: the kickoff prompt is my addition; the critic cut it.</span></pre></div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="n">4</span>Go off and work</h2>
+  <p class="cap">keats reprints its hold screen every time you leave, so the session never looks crashed. majordomo has no session to keep alive, so it just tells you how to get back.</p>
+  <div class="cols">
+    <div class="side"><div class="tag old">keats <span>hold screen, reprinted each time</span></div>
+<pre> .    *  .   +   .    __|__   .    +   .  *   .
+*  .    +    . *  ___/  ☼  \___  * .    +    . *
+ .  +    .   *    .    . .    .    *   .    + .
+ <span class="v">~ the farcaster hums, keats holds the thread ~</span>
+     <span class="v">go review PR #214, the charter awaits</span>
+             <span class="v">mind the time-debt, pilgrim</span>
+
+WHERE WE ARE
+  plan ✓ | triage ✓ | <span class="a">EXEC [1/4 BILLY-110 PR #214]</span> | wrap
+  waiting on:
+  - envoy BILLY-101 Studio QC: brief written, session open
+  - subagent BILLY-112 PR-bot prior art: running
+  parked: 0
+
+BY ROUTE
+  billy     BILLY-110 PR #214 (now), BILLY-54 KPI MVP,
+            BILLY-111 Theo numbers
+  envoy     BILLY-101 Studio QC strategy
+  subagent  BILLY-112 PR-bot prior art
+  keats     BILLY-89 Remote.com invite (draft ready)
+
+WHEN YOU'RE BACK
+  "done &lt;thing&gt;" → check-in: verify it, next item
+  "check in"     → status pass on async sessions
+  "wrap"         → close the day</pre></div>
+    <div class="side"><div class="tag new">majordomo <span>two lines</span></div>
+<pre>Go. Start with OBS-198 (kickoff prompt is on your clipboard).
+
+  majordomo board   what's left, instantly
+  /majordomo        rescan Slack and Jira, update the list</pre></div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="n">5</span>"What's left?" in the middle of the day</h2>
+  <p class="cap">keats runs a check-in: it polls envoys, waiting replies, parked items and the stalled item, then prints report cards and asks what's next. <code>majordomo board</code> is a script that prints today's file. No agent runs and nothing is asked.</p>
+  <div class="cols">
+    <div class="side"><div class="tag old">keats <span>check-in, 4 checks + cards</span></div>
+<pre><span class="p">❯</span> <span class="u">check in</span>
+
+<span class="a">check-in 2</span>  run stamp 13:05
+ 1 envoys/subagents
+   superset tasks get BILLY-101 … Progress log: +2 notes
+   superset sessions read --local --workspace … --limit 5
+   BILLY-112 subagent: finished
+ 2 waiting replies: none new
+ 3 parked: 0
+ 4 stalled: BILLY-54 KPI MVP, unchanged since morning
+
+2 items came back. 1 needs you to decide, 1 is for
+your information.
+
+── BILLY-112 · prior art for a PR reminder bot ──
+What this is about
+  Priya asked for PR reminders in #cv-systems …
+Who is waiting and since when
+  Priya, since Wed 16:20
+What I found
+  Three common patterns: post on open, daily digest …
+What is risky or unknown
+  ⚠ needs a Slack app token
+My recommendation
+  Daily digest at 09:00, because …
+What you need to do
+  Pick a pattern. Then send Priya: "…"
+Where the details live
+  research/2026-12-03-pr-bot.md
+
+── BILLY-101 · Studio QC strategy (envoy) ──
+  …
+
+<span class="d">┌──────────────────────────────────────────────────────┐</span>
+<span class="d">│</span> plan ✓ | triage ✓ | <span class="a">EXEC [2/4 check-in]</span> | wrap
+<span class="d">│</span> D14: Next slot?
+<span class="d">│</span> <span class="p">❯</span> 1. BILLY-54 KPI MVP (Recommended)  2. Triage  3. Wrap
+<span class="d">└──────────────────────────────────────────────────────┘</span></pre></div>
+    <div class="side"><div class="tag new">majordomo <span>script, no agent turn</span></div>
+<pre><span class="p">❯</span> <span class="u">majordomo board</span>
+
+majordomo · Thu 3 Dec · last scan 09:05
+
+<span class="a">NEXT</span> (your order)
+  OBS-198  KPI MVP definitions           <span class="r">rolled 4</span>
+           done when: 17 KPIs defined, questions to Edo
+  —        send Theo labeling numbers
+           done when: message sent
+  OBS-212  stills backfill ETA to Dana
+           done when: comment on OBS-212
+  OBS-205  headcount UI requirements
+           done when: questions sent to the PM
+
+<span class="a">DONE</span>  1 of 5
+  ✓ PR #214 review for Sam          approved 10:41
+
+<span class="d">Agent workspaces: superset standup</span>
+<span class="d">New asks since 09:05: run /majordomo to rescan</span></pre></div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="n">6</span>New things arrive in the afternoon</h2>
+  <p class="cap">With keats, you paste an interrupt and it gets parked until the next check-in. majordomo rescans from its last stamp. It picks up new asks and finds evidence that items are done, such as your reply or a merged PR.</p>
+  <div class="cols">
+    <div class="side"><div class="tag old">keats <span>interrupt loop</span></div>
+<pre><span class="p">❯</span> <span class="u">dana just pinged, wants the backfill ETA in the thread too</span>
+
+switch check: under 5 min and you want it now?
+  → parked
+
+captured: Dana backfill ETA in thread → parked
+  (plan file + cos:parked, resurfaces at the next check-in)
+
+back to BILLY-54 KPI MVP.
+
+<span class="d">(next check-in, step 3 parked items)</span>
+  - Dana backfill ETA in thread  → route?</pre></div>
+    <div class="side"><div class="tag new">majordomo <span>rescan</span></div>
+<pre><span class="p">❯</span> <span class="u">/majordomo</span>
+
+Scanning since <span class="b">09:05</span>…
+  Slack  DMs 3 · mentions 2 · your messages 9
+  Jira   1 changed
+
+Looks done (evidence found):
+  ✓ Theo labeling numbers   you sent them in DM 12:58
+  ✓ OBS-212 ETA to Dana      your Jira comment 12:44
+
+New:
+  8  Dana: post the ETA in #ingest too
+  9  Lan: is the ETL backfill rerun needed?  <span class="d">(OBS-63)</span>
+
+<span class="d">┌──────────────────────────────────────────────────────┐</span>
+<span class="d">│</span> Mark 2 done; add 8 to today, 9 to tomorrow?
+<span class="d">│</span> <span class="p">❯</span> 1. Yes (Recommended)  2. Edit
+<span class="d">└──────────────────────────────────────────────────────┘</span>
+Updated ~/.bstack/majordomo/2026-12-03.md</pre></div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="n">7</span>End of the day, and the next morning</h2>
+  <p class="cap">keats wrap has 6 steps: verify, audit, rollover with a reason for each item, voice log, summary and meta review. Wrap has a section in only 5 of the 10 plan files. majordomo needs no wrap. The next morning's run carries the unfinished rows and counts the roll.</p>
+  <div class="cols">
+    <div class="side"><div class="tag old">keats <span>wrap, D18–D24</span></div>
+<pre><span class="p">❯</span> <span class="u">/keats wrap</span>
+
+<span class="a">Phase: wrap [1/6 verify]</span>
+  BILLY-110 PR #214: approved 10:41 ✓  BILLY-111 Theo: billy's word?
+<span class="a">Phase: wrap [2/6 audit]</span>  intake since 09:05 …
+  D18: file 2 requests as tasks for tomorrow?
+<span class="a">Phase: wrap [3/6 rollover]</span>
+  D19: BILLY-54 why?   D20: BILLY-63 why?   D21: BILLY-89 why?
+  ~ rolled:+1 on 3 tasks
+<span class="a">Phase: wrap [4/6 voice]</span>
+  appended 9 sent messages to voice.md (keep 30)
+<span class="a">Phase: wrap [5/6 summary]</span>
+  label sweep: -cos:today -route:* on 4 Done tasks
+  osascript notification "keats: wrap 2026-12-03"
+<span class="a">Phase: wrap [6/6 meta review]</span>
+  review/2026-12-03-meta-review.md
+  D22: edit A? D23: edit B? D24: edit C?
+  applied to spec.md above &lt;!-- autoplan-baseline --&gt;</pre></div>
+    <div class="side"><div class="tag new">majordomo <span>nothing tonight; next morning</span></div>
+<pre><span class="d">(no wrap. Optionally run /majordomo before you log off;
+ it's the same rescan.)</span>
+
+<span class="d">── Friday ──</span>
+<span class="p">❯</span> <span class="u">/majordomo</span>
+
+Scanning since <span class="b">Thu 16:30</span>…
+  Slack      DMs 2 · mentions 1 · your messages 4
+  Jira       1 changed
+  Yesterday  6 rows, <span class="a">2 not done</span>
+
+  <span class="a">CARRIED</span>
+   1  OBS-205 headcount UI requirements  rolled 2
+   2  Dana: post the ETA in #ingest      rolled 1
+  <span class="a">NEW</span>
+   3  Lan: is the ETL backfill rerun needed? (OBS-63)
+   …</pre></div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="n">8</span>The day in numbers</h2>
+  <p class="cap">These are counts from the mock day. The keats column matches the real 11-18 run, which went up to D19.</p>
+  <table>
+    <tr><th></th><th>keats</th><th>majordomo</th></tr>
+    <tr><td>Commands you type</td><td class="o">morning, check in (×N), wrap, plus "done …"</td><td class="t"><code>/majordomo</code> (×N), <code>majordomo board</code></td></tr>
+    <tr><td>Questions in a day</td><td class="o">~20 (D1–D24)</td><td class="t">~4–6</td></tr>
+    <tr><td>Places it writes</td><td class="o">plan file, Paradev tasks and labels, Jira, voice.md, review/, spec.md</td><td class="t">one day file, Jira (with approval)</td></tr>
+    <tr><td>"What's left?"</td><td class="o">a check-in: polls, cards, then a question</td><td class="t">a script prints the file</td></tr>
+    <tr><td>Avoided item</td><td class="o">labelled, then asked why at wrap</td><td class="t">a forced choice in the morning, with a kickoff prompt</td></tr>
+    <tr><td>Missed wrap</td><td class="o">the next morning reruns eod steps 1–4 first</td><td class="t">nothing to miss</td></tr>
+  </table>
+</section>
+
+</body>
+</html>
