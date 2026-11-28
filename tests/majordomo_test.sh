@@ -48,12 +48,12 @@ check "start is idempotent" '[[ "$(cat "$F")" == "$before" && $out == *"exists"*
 "$D" stamp --date 2026-12-03 --at 2026-12-03T09:05 >/dev/null
 check "stamp sets the scan time and keeps rows" 'grep -q "^Last scan: 2026-12-03T09:05$" "$F" && [[ $(grep -c "^| next" "$F") == 3 ]]'
 
-sed -i '' 's/| next | Remote.com invite/| done | Remote.com invite/; s/| invite sent | 1 | |/| invite sent | 1 | sent 11:02 |/' "$F"
+sed -i.bak 's/| next | Remote.com invite/| done | Remote.com invite/; s/| invite sent | 1 | |/| invite sent | 1 | sent 11:02 |/' "$F"
 out=$("$D" board --date 2026-12-03)
 check "board lists next rows in file order with done-when" '[[ $out == *"OBS-198  KPI MVP definitions  rolled 3 ⚑"* && $out == *"done when: 17 KPIs defined"* ]]'
 check "board counts done" '[[ $out == *"DONE  1 of 3"* && $out == *"✓ Remote.com invite  sent 11:02"* ]]'
 
-sed -i '' 's/| next | KPI MVP/| doing | KPI MVP/' "$F"
+sed -i.bak 's/| next | KPI MVP/| doing | KPI MVP/' "$F"
 err=$("$D" board --date 2026-12-03 2>&1)
 check "board rejects an unknown state with the fix" '[[ $? -ne 0 || -n $err ]] && [[ $err == MAJORDOMO_BAD_STATE*"Use one of next, later, done, dropped." ]]'
 
