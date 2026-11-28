@@ -70,3 +70,11 @@ One entry per install, appended by install.sh: the live tag, the date, and the c
 - Merge pull request #10 from whnisbett/revive-gripe
 - Revive gripe as a live skill
 - CHANGELOG: install live-20261127-89427f5
+
+## live-20261128-2d0c851 (2026-11-28)
+- Merge pull request #12 from whnisbett/keats-vs-bstack-structure-bf2d9b12
+- majordomo test: portable sed -i for Linux CI
+- Add majordomo, the day-list skill that replaces keats
+- Merge pull request #11 from whnisbett/claude-md-skill-homes
+- CLAUDE.md: repo-specific skills and runbooks live in their repo
+- CHANGELOG: install live-20261127-a9614af
