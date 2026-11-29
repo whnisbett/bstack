@@ -100,3 +100,16 @@ One entry per install, appended by install.sh: the live tag, the date, and the c
 - ci(structure): check skills, playbooks, principles and routing in pre-commit and CI
 - Merge pull request #16 from whnisbett/recitation-root-cause
 - recitation: find root causes before recommending fixes
+
+## live-20261129-a946802 (2026-11-29)
+- CHANGELOG: install live-20261129-564071c
+- CHANGELOG: install live-20261129-1303f6c
+- CHANGELOG: install live-20261129-aceca89
+- Merge pull request #21 from whnisbett/trim-claude-md
+- Merge pull request #19 from whnisbett/plain-names
+- home: cut CLAUDE.md to three rules; move the rest where it loads when needed
+- Merge plain-names into trim-claude-md
+- forks.md: the bstack-mode row no longer claims the description change
+- home/CLAUDE.md: cut to what the model can't work out (1,238 -> 293 words)
+- bstack-mode: keep "concise" in the description
+- plain names: reword the rules that pushed agents to invent names
