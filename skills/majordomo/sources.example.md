@@ -15,3 +15,7 @@ Default window: since the start of the last workday.
 - Search: <query for open issues assigned to me or mentioning me, changed since the window>
 - File new tickets with: <skill name>
 - Comments and status changes with: <connector or CLI>
+
+## Code: <forge, e.g. GitHub via gh>
+- Waiting on me: <query for open PRs requesting my review>. Read the current state, not the window.
+- Mine: <query for my open PRs>, with review and check state. Keep the ones that need me: failing checks, changes requested, or no reviewer.
