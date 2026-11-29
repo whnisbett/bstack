@@ -113,3 +113,7 @@ One entry per install, appended by install.sh: the live tag, the date, and the c
 - home/CLAUDE.md: cut to what the model can't work out (1,238 -> 293 words)
 - bstack-mode: keep "concise" in the description
 - plain names: reword the rules that pushed agents to invent names
+
+## live-20261129-8b4b1d3 (2026-11-29)
+- Merge pull request #22 from whnisbett/install-changelog-skip-self
+- fix(install): leave install's own CHANGELOG commits out of each entry
