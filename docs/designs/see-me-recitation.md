@@ -70,3 +70,4 @@ Step 2 uses the `judgment and prose` line. Gathering uses no model.
 
 - The scan skips no project, Augmodo repos included. A lesson specific to Augmodo goes to the cookbook. Any general lesson drawn from it goes to bstack.
 - The migrated gripes get `kind` and `subject` back-filled from their `raw/` transcripts.
+- After the first run (billy, 2026-11-29), recitation runs in three passes: find trends, then root causes, then fixes, deleting or rewording a rule before adding one. The first run proposed new rules for trends caused by existing ones, such as "Commit only when asked", which produces "Should I commit?". Discussion uses a narrow table and takes one trend at a time, because the six-column table was too wide for a terminal.

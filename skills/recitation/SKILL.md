@@ -1,6 +1,6 @@
 ---
 name: recitation
-description: Go over a period of harness feedback with billy (open see-me notes, every session transcript since the last recitation, and bstack history), agree on changes, then open one branch and PR per theme. Use for /bstack:recitation, "recitation", "go through my see-me notes", "review the week's feedback", "what should we change in the harness", "work the gripes". NOT for one session's learnings (reflect), filing a note (see-me), or repeated mistakes in one repo's code (correct).
+description: Go over a period of harness feedback with billy (open see-me notes, every session transcript since the last recitation, and bstack history), find each trend's root cause, agree on fixes, then open one branch and PR per trend. Use for /bstack:recitation, "recitation", "go through my see-me notes", "review the week's feedback", "what should we change in the harness", "work the gripes". NOT for one session's learnings (reflect), filing a note (see-me), or repeated mistakes in one repo's code (correct).
 ---
 
 # Recitation
@@ -18,59 +18,68 @@ Run `${CLAUDE_PLUGIN_ROOT}/bin/bstack recitation gather`. It prints a folder und
 
 Pass `--since <ISO>` only when billy names a different window.
 
-## 2. Find
+## 2. Find trends
 
-Spawn one `bstack:bstack-agent` per prompt chunk, in the background, on the `judgment and prose` model line. Each brief names its chunk path and asks for candidate lessons as rows: kind (`fix`, `keep`, or `idea`), one sentence, session id, a short quote from billy, and the skill or rule it touches. A lesson is one of these:
+Spawn one `bstack:bstack-agent` per prompt chunk, in the background, on the `judgment and prose` model line. Each brief names its chunk path and asks for candidate lessons as rows: kind (`fix`, `keep`, or `idea`), one sentence, session id, a short quote from billy with the agent text just before it, and the skill or rule it touches. A lesson is a correction, the same ask repeated, context billy typed that the agent could have looked up, or praise for a specific way of working. Single slips that won't recur are not lessons.
 
-- a correction
-- the same ask repeated
-- context billy typed that the agent could have looked up
-- praise for a specific way of working
+Meanwhile, read `notes.md` and the `summary.md` of every open note. Open a note's `raw/` transcript at its filing line when the summary doesn't show what happened.
 
-Single slips that won't recur are not lessons.
+Merge the notes and rows into trends, each with its evidence count (notes and sessions, measured). Drop a trend when `history.md` shows it fixed, or when `notes.md` lists it as closed without a fix and there is no new evidence.
 
-Meanwhile, read `notes.md`, and read the `summary.md` of every open note. Open a note's `raw/` transcript at its filing line when the summary doesn't show what happened.
+## 3. Find root causes
 
-## 3. Group
+A trend usually has a cause in the instructions that sessions load, so find it before proposing anything. Spawn one fresh `bstack:bstack-agent` on the `judgment and prose` line. Give it the trends as symptoms only, with no proposed fixes, so it isn't anchored on yours. It reads everything a session loads:
 
-Merge the notes and the subagents' rows into themes. For each theme, find where the change belongs:
+- `~/.claude/CLAUDE.md` and the files it includes
+- any `AGENTS.md` above the working directories
+- bstack's `home/CLAUDE.md`
+- the SessionStart hook text
+- `bstack-mode`, with `worker.md` and its playbooks
+- the skills each trend touches
+- the auto-memory files
 
-- **A general harness behavior:** a bstack skill, playbook or principle in this repo, or `bin/bstack`.
+For each trend it returns one cause, with file:line quotes:
+
+- **encouraged:** a rule pushes toward the behavior.
+- **conflict:** two rules disagree, and the agent picks the wrong one.
+- **ignored:** a clear rule exists and loses. Say why: buried, contradicted, or in a file that doesn't load.
+- **gap:** nothing covers it.
+
+## 4. Recommend
+
+For each trend, fix the cause in this order:
+
+1. Delete or reword the rule that encourages it, or settle the conflict.
+2. Make an ignored rule win. Move it to where it loads, or enforce it with a lint, test, script or hook (per **principle-encode-lessons-in-structure**).
+3. Only for a gap, add the smallest rule, in the file that owns the behavior.
+
+Each trend's home follows from its fix:
+
+- **A general harness behavior:** a bstack skill, playbook or principle, or `bin/bstack`.
 - **A rule billy holds everywhere:** `~/.claude/CLAUDE.md`.
 - **Augmodo-specific:** a cookbook skill under `~/Projects/billy-cookbook/claude-skills/`, or `~/Projects/billy-cookbook/gotchas.md`. When an Augmodo session also teaches something general, the general part goes to bstack.
 - **A memory file:** `~/.claude/projects/*/memory/`. Prefer moving a memory into a skill and deleting it over adding new memories.
 
-Read the target's current text. Drop a theme when any of these hold:
+Read the target's current text, and drop a trend the target already handles.
 
-- the target already says it clearly
-- `history.md` shows it was already fixed
-- `notes.md` lists it as closed without a fix, and there is no new evidence
+## 5. Discuss
 
-Prefer a lint, test, script or check over prose whenever one can enforce the rule (per **principle-encode-lessons-in-structure**).
+Show one narrow table that fits a terminal: `# | trend | cause | evidence`. Then take billy through the trends one at a time. For each one, show:
 
-## 4. Discuss
+- two or three moments of evidence, each with what the agent said just before billy's words
+- the root cause, with the rule quoted and its file:line
+- the proposed fix, where it goes, and why it goes there
 
-Show billy one table:
+Wait for billy's call before moving to the next trend. He may agree, reshape, merge, split or reject a trend.
 
-| # | theme | kind | evidence | proposed change | where |
-|---|---|---|---|---|---|
+For each rejected note, run `bstack see-me close <id> --rejected "<billy's reason>"`. Use `--dup <id>` for duplicates.
 
-- **evidence:** the counts of notes and sessions, as measured numbers.
-- **proposed change:** one concrete sentence.
-- **where:** a file path.
+## 6. Apply
 
-Below the table, quote the one or two strongest pieces of evidence for each theme.
-
-Then talk it through. billy may agree, reshape, merge, split or reject each theme. Keep going until every row is settled.
-
-For each rejected note, run `bstack see-me close <id> --rejected "<billy's reason>"`, and `--dup <id>` for duplicates.
-
-## 5. Apply
-
-For each agreed theme:
+For each agreed trend:
 
 1. **bstack:**
-   - Create a worktree off `origin/main` (`git worktree add`), on a branch named for the theme.
+   - Create a worktree off `origin/main` (`git worktree add`), on a branch named for the trend.
    - Make the change. For skill edits, follow the **Authoring a skill** playbook.
    - Run `script/test` and `script/check-skills`.
    - Push the branch and open a PR. The commit message mentions every `see-me-<id>` the change fixes. The PR body lists the notes and the session evidence.
@@ -79,12 +88,12 @@ For each agreed theme:
 
 Never merge.
 
-## 6. Record
+## 7. Record
 
 Write `record.md` in the gather folder with:
 
 - the window
-- each theme and its decision
+- each trend, its root cause and its decision
 - the PR links
 - the notes closed
 
