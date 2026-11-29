@@ -1,6 +1,6 @@
 ---
 name: bstack-mode
-description: billy's agent style for plain, detailed responses, deliberate subagents, unslopped prose, simple code, and verified work. Use for bstack, /bstack-mode, or requests to work in this style.
+description: billy's agent style for concise, detailed responses, deliberate subagents, unslopped prose, simple code, and verified work. Use for bstack, /bstack-mode, or requests to work in this style.
 ---
 
 # bstack mode
