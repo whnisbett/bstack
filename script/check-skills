@@ -1,52 +1,543 @@
 #!/usr/bin/env python3
-"""Fails when a SKILL.md lacks a name or description, or a .md file under skills/, agents/ or legacy/MAP.md
-links to a relative path that doesn't exist.
+"""Fails when bstack's structure drifts: skills, agents, playbooks, principles, routing and the docs that name them.
 
-  script/check-skills [file ...]   no files: check every .md under skills/ and agents/
+  script/check-skills [file ...]   file checks (frontmatter, links, anchors, skill references) on the given
+                                   .md files, or on every .md under skills/ and agents/ and legacy/MAP.md
+  script/check-skills --repo       the file checks on everything, plus the cross-file checks
+
+No LLM and no network. CHECK_SKILLS_ROOT points the checks at another copy of the repo (tests/skills_test.sh does).
+Every message says what is wrong and how to fix it.
 """
 
+import importlib.machinery
+import importlib.util
+import json
+import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+SCRIPT_ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(os.environ.get("CHECK_SKILLS_ROOT") or SCRIPT_ROOT).resolve()
+SKILLS = ROOT / "skills"
+MODE = SKILLS / "bstack-mode"
+PORT_COMMIT = "e775ccc"
+
 LINK = re.compile(r"\]\(([^)\s]+)\)")
+KNOWN_KEYS = {"name", "description", "user-invocable", "disable-model-invocation", "paths"}
+BOOL_KEYS = ("user-invocable", "disable-model-invocation")
+SKIP_DIRS = ("skills/statechart/scripts/test/corpus/",)
+
+# Playbooks with no **Reply:** line. babysit is a standing rule list for a watch loop, and opening-a-pr is a
+# format spec another playbook calls. Neither ends a task with a report to the user.
+REPLY_EXEMPT = {"babysit", "opening-a-pr"}
+
+# Skills and slash commands that live outside this repo, so a reference to them cannot resolve here.
+EXTERNAL_SKILLS = {"open-pr", "jira-ticket", "verify", "run", "loop", "simplify", "code-review", "skill-development"}
+
+RUNTIME_MAPPINGS = {
+    "Codex": "codex-tools.md",
+    "GitHub Copilot": "copilot-tools.md",
+    "Muse": "muse-tools.md",
+    "Antigravity": "agy-tools.md",
+}
+DOC_PATH = re.compile(r"`((?:skills|scripts|playbooks|references|tools|bin|tests|docs)/[\w./-]+)`")
+BOLD_REF = re.compile(
+    r"\*\*([a-z][a-z0-9]*(?:-[a-z0-9]+)+)\*\*|\*\*([a-z][a-z0-9]+)\*\* (?:skill|playbook|principle)\b"
+)
 
 
-def frontmatter(text):
+def kebab(text):
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+
+
+def slug(heading):
+    return re.sub(r"[^\w -]", "", heading.lower()).replace(" ", "-")
+
+
+def rel(path):
+    return path.relative_to(ROOT) if path.is_relative_to(ROOT) else path
+
+
+def strip_fences(text):
+    return re.sub(r"^(```|~~~).*?^\1[^\n]*$", "", text, flags=re.M | re.S)
+
+
+def section(text, heading):
+    m = re.search(rf"^## {re.escape(heading)}\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+    return m.group(1) if m else None
+
+
+def split_frontmatter(text):
     if not text.startswith("---\n") or (end := text.find("\n---", 4)) < 0:
-        return None
-    return {m.group(1) for line in text[4:end].splitlines() if (m := re.match(r"([\w-]+):", line))}
+        return None, text
+    fields = {}
+    for line in text[4:end].splitlines():
+        if m := re.match(r"([\w-]+):[ \t]*(.*)$", line):
+            fields[m.group(1)] = m.group(2).strip()
+    return fields, text[end + 4 :]
 
 
-def problems(path):
-    text = path.read_text()
-    out = []
-    if path.name == "SKILL.md":
-        keys = frontmatter(text)
-        if keys is None:
-            out.append("no frontmatter")
-        else:
-            out += [f"frontmatter has no {k}" for k in ("name", "description") if k not in keys]
-    for target in LINK.findall(text):
-        if re.match(r"[a-z]+:", target) or target.startswith(("#", "<")):
-            continue
-        target = target.split("#", 1)[0]
-        if target and not (path.parent / target).exists():
-            out.append(f"broken link {target}")
+def unquote(value):
+    return value[1:-1] if len(value) > 1 and value[0] == value[-1] and value[0] in "\"'" else value
+
+
+def role_lines(sec):
+    out = {}
+    for m in re.finditer(r"^- (.+?): ((?:`[^`]+`(?:, )?)+)\.?$", sec, re.M):
+        out[m.group(1)] = re.findall(r"`([^`]+)`", m.group(2))
     return out
 
 
-def main(args):
-    paths = [Path(a).resolve() for a in args if a.endswith(".md")] or [
-        p for d in ("skills", "agents") for p in (ROOT / d).rglob("*.md")
+class Repo:
+    def __init__(self):
+        self.skills = {p.parent.name: p for p in sorted(SKILLS.glob("*/SKILL.md"))}
+        self.agents = {p.stem: p for p in sorted((ROOT / "agents").glob("*.md"))}
+        self.playbooks = {p.stem: p for p in sorted((MODE / "playbooks").glob("*.md"))}
+        self.mode_text = (MODE / "SKILL.md").read_text()
+        self.models = json.loads((ROOT / "models.json").read_text())
+        self.local_paths = self._local_paths()
+        self.playbook_names = self._playbook_names()
+
+    def _local_paths(self):
+        path = ROOT / "third_party/pstack/local-paths.txt"
+        lines = path.read_text().splitlines() if path.exists() else []
+        return [ln.strip() for ln in lines if ln.strip() and not ln.startswith("#")]
+
+    def _playbook_names(self):
+        name = r"[A-Z][\w-]*(?: [\w-]+)*"
+        for line in (section(self.mode_text, "Playbooks") or "").splitlines():
+            if re.fullmatch(rf"{name}(?:, {name})+\.", line):
+                return [n.strip() for n in line.rstrip(".").split(", ")]
+        return []
+
+    def is_local(self, rel_path):
+        return any(rel_path == p or rel_path.startswith(p.rstrip("/") + "/") for p in self.local_paths)
+
+    def resolves_bold(self, name):
+        pb = {kebab(n) for n in self.playbook_names} | set(self.playbooks)
+        return (
+            name in self.skills
+            or f"principle-{name}" in self.skills
+            or name in self.agents
+            or kebab(name) in pb
+            or name in EXTERNAL_SKILLS
+        )
+
+
+def frontmatter_problems(path):
+    fields, _ = split_frontmatter(path.read_text())
+    is_skill = path.name == "SKILL.md"
+    owner = path.parent.name if is_skill else path.stem
+    if fields is None:
+        return ["no frontmatter. Fix: start the file with a --- block holding name and description."]
+    out = []
+    for k in ("name", "description"):
+        if k not in fields:
+            out.append(f"frontmatter has no {k}. Fix: add a `{k}:` line.")
+    for k in sorted(set(fields) - KNOWN_KEYS):
+        out.append(
+            f"unknown frontmatter key {k}. Fix: remove it, or add it to KNOWN_KEYS in script/check-skills if Claude Code reads it."
+        )
+    if "name" in fields and unquote(fields["name"]) != owner:
+        what = "folder" if is_skill else "file name"
+        out.append(f"name {fields['name']} differs from {what} {owner}. Fix: make them equal.")
+    for k in BOOL_KEYS:
+        if k in fields and fields[k] not in ("true", "false"):
+            out.append(f"{k} is {fields[k]}. Fix: write true or false.")
+    desc = fields.get("description", "")
+    if desc and desc[0] not in "\"'>|" and (": " in desc or " #" in desc):
+        out.append(
+            'description is unquoted and contains ": " or " #", which YAML misreads. Fix: wrap the whole description in double quotes.'
+        )
+    return out
+
+
+def heading_slugs(text):
+    seen, out = {}, set()
+    for h in re.findall(r"^#{1,6} +(.+?) *#*$", strip_fences(text), re.M):
+        s = slug(h)
+        n = seen.get(s, 0)
+        seen[s] = n + 1
+        out.add(s if n == 0 else f"{s}-{n}")
+    return out
+
+
+def link_problems(path, text):
+    out = []
+    for target in LINK.findall(text):
+        if re.match(r"[a-z]+:", target) or target.startswith("<"):
+            continue
+        file_part, _, anchor = target.partition("#")
+        dest = path.parent / file_part if file_part else path
+        if file_part and not dest.exists():
+            out.append(f"broken link {file_part}. Fix: point it at a file that exists, or remove the link.")
+        elif anchor and dest.suffix == ".md" and dest.is_file() and anchor not in heading_slugs(dest.read_text()):
+            out.append(
+                f"link {target} has no matching heading in {rel(dest)}. Fix: use one of its heading slugs, or rename the heading."
+            )
+    return out
+
+
+def reference_problems(text, repo):
+    out = []
+    for m in BOLD_REF.finditer(text):
+        name = m.group(1) or m.group(2)
+        if not repo.resolves_bold(name):
+            out.append(
+                f"**{name}** names no skill, playbook, principle or agent. Fix: use a real name, or add it to EXTERNAL_SKILLS in script/check-skills if it lives outside this repo."
+            )
+    for m in re.finditer(r"\bbstack:([a-z][\w-]*)", text):
+        if m.group(1) not in repo.skills and m.group(1) not in repo.agents:
+            out.append(
+                f"bstack:{m.group(1)} is not a skill or agent. Fix: use an existing skills/<name> or agents/<name>."
+            )
+    for m in re.finditer(r'subagent_type[`"]?\s*[:=]\s*[`"]bstack:([\w-]+)[`"]', text):
+        if m.group(1) not in repo.agents:
+            out.append(
+                f"subagent_type bstack:{m.group(1)} has no agents/{m.group(1)}.md. Fix: name an agent file that exists."
+            )
+    return sorted(set(out))
+
+
+def file_problems(path, repo):
+    text = path.read_text()
+    r = rel(path).as_posix()
+    out = []
+    if path.name == "SKILL.md" or r.startswith("agents/"):
+        out += frontmatter_problems(path)
+    out += link_problems(path, text)
+    if r.startswith(("skills/", "agents/")):
+        out += reference_problems(text, repo)
+    return out
+
+
+def playbook_list_problems(repo):
+    if not repo.playbook_names:
+        return [
+            "skills/bstack-mode/SKILL.md: no playbook list under ## Playbooks. Fix: restore the comma-separated list of playbook names."
+        ]
+    out = []
+    listed = {kebab(n): n for n in repo.playbook_names}
+    for k, n in listed.items():
+        if k not in repo.playbooks:
+            out.append(
+                f"bstack-mode lists playbook {n} but playbooks/{k}.md is missing. Fix: add the file or drop the name from the list."
+            )
+    for stem in repo.playbooks:
+        if stem not in listed:
+            out.append(
+                f"playbooks/{stem}.md is not in bstack-mode's Playbooks list. Fix: add its name to the list in skills/bstack-mode/SKILL.md."
+            )
+    return out
+
+
+def playbook_shape_problems(repo):
+    out = []
+    listed = {kebab(n): n for n in repo.playbook_names}
+    for stem, path in repo.playbooks.items():
+        text = path.read_text()
+        first = text.splitlines()[0]
+        if stem in listed and first != f"### {listed[stem]}":
+            out.append(
+                f"{rel(path)}: first line is {first!r}. Fix: make it '### {listed[stem]}', the name in bstack-mode's list."
+            )
+        if stem not in REPLY_EXEMPT and not re.search(r"^\*\*Reply:\*\*", text, re.M):
+            out.append(
+                f"{rel(path)}: no **Reply:** line. Fix: add one saying what the final reply contains, or add the playbook to REPLY_EXEMPT with a reason."
+            )
+    return out
+
+
+def principle_problems(repo):
+    out = []
+    seen = []
+    for m in re.finditer(
+        r"^- \*\*(.+?)\*\*(?: \(\*\*(principle-[\w-]+)\*\*\))?", section(repo.mode_text, "Principles") or "", re.M
+    ):
+        title = m.group(1).rstrip(".")
+        leaf = m.group(2) or f"principle-{kebab(title)}"
+        seen.append(leaf)
+        if leaf not in repo.skills:
+            out.append(
+                f"Principles index entry {title!r} resolves to {leaf}, which has no folder. Fix: rename the entry, or give it an explicit (**principle-x**) name."
+            )
+    folders = {s for s in repo.skills if s.startswith("principle-")}
+    for leaf in sorted(folders - set(seen)):
+        out.append(f"skills/{leaf} is not in bstack-mode's Principles index. Fix: add an entry for it.")
+    for leaf in sorted({s for s in seen if seen.count(s) > 1}):
+        out.append(f"{leaf} is indexed more than once in bstack-mode's Principles. Fix: keep one entry.")
+    for leaf in sorted(folders):
+        fields = split_frontmatter(repo.skills[leaf].read_text())[0] or {}
+        where = rel(repo.skills[leaf])
+        if fields.get("user-invocable") != "false":
+            out.append(f"{where}: user-invocable is not false. Fix: add `user-invocable: false`.")
+        if not unquote(fields.get("description", "")).startswith("Apply"):
+            out.append(f"{where}: description does not start with 'Apply'. Fix: open it with 'Apply when ...'.")
+        if unquote(fields.get("name", "")) != leaf:
+            out.append(f"{where}: name is not {leaf}. Fix: set name to the folder name.")
+    return out
+
+
+def models_problems(repo):
+    out = []
+    m = repo.models
+    tiers = {k: v if isinstance(v, list) else [v] for k, v in m["tiers"].items()}
+    want = {}
+    for r in m["roles"]:
+        want.setdefault(r["skill"], {})[r["role"]] = tiers[r["models"]]
+    setup = {
+        "Available Claude models": m["available"],
+        "Default panel": m["tiers"]["panel"],
+        "Reasoning effort levels": m["efforts"],
+        "Default reasoning effort": [m["defaultEffort"]],
+        "Single-role default": tiers["default"],
+    }
+    blocks = {}
+    for name, path in repo.skills.items():
+        body = split_frontmatter(path.read_text())[1]
+        sec = section(body, "Models")
+        if sec is None:
+            if name in want:
+                out.append(
+                    f"{rel(path)}: no ## Models section, but models.json has roles for it. Fix: add the section with those role lines."
+                )
+        elif name == "setup-bstack":
+            if role_lines(sec) != setup:
+                out.append(f"{rel(path)}: ## Models lines differ from models.json. Fix: make them read {setup}.")
+        elif name not in want:
+            out.append(
+                f"{rel(path)}: ## Models section but models.json has no roles for {name}. Fix: add its roles to models.json or drop the section."
+            )
+        elif role_lines(sec) != want[name]:
+            out.append(f"{rel(path)}: ## Models role lines differ from models.json. Fix: make them read {want[name]}.")
+        if (eff := section(body, "Reasoning effort")) is not None:
+            blocks[name] = eff
+    if blocks:
+        canon = max(set(blocks.values()), key=list(blocks.values()).count)
+        for name, block in blocks.items():
+            if block != canon:
+                out.append(
+                    f"{rel(repo.skills[name])}: ## Reasoning effort differs from the one most skills share. Fix: copy the block from bstack-mode."
+                )
+        levels = re.findall(r"`(\w+)`", canon.split("Levels on Claude Code:", 1)[-1].split(".", 1)[0])
+        if levels != m["efforts"]:
+            out.append(
+                f"## Reasoning effort lists {levels} but models.json efforts are {m['efforts']}. Fix: update the block in every skill that has it."
+            )
+    for name in want:
+        if name in repo.skills and name not in blocks:
+            out.append(f"{rel(repo.skills[name])}: no ## Reasoning effort section. Fix: copy it from bstack-mode.")
+    return out
+
+
+def platform_problems(repo):
+    out = []
+    lines = {rt: set() for rt in RUNTIME_MAPPINGS}
+    for name, path in repo.skills.items():
+        for rt, target in re.findall(
+            r"^On ([A-Z][\w ]+?), read the \[platform mapping\]\([^)]*?([\w-]+\.md)\)", path.read_text(), re.M
+        ):
+            if rt in RUNTIME_MAPPINGS and RUNTIME_MAPPINGS[rt] != target:
+                out.append(f"{rel(path)}: the On {rt} line links {target}. Fix: link {RUNTIME_MAPPINGS[rt]}.")
+            if rt in lines:
+                lines[rt].add(name)
+    for rt, fname in RUNTIME_MAPPINGS.items():
+        ref = MODE / "references" / fname
+        rows = set(re.findall(r"^\| `([\w-]+)` \|", section(ref.read_text(), "Per-skill notes") or "", re.M))
+        for name in sorted(rows - lines[rt]):
+            out.append(
+                f"{rel(ref)} has a Per-skill notes row for {name}, but skills/{name}/SKILL.md has no 'On {rt}, read the platform mapping' line. Fix: add the line, or delete the row."
+            )
+        for name in sorted(lines[rt] - rows):
+            out.append(
+                f"skills/{name}/SKILL.md has an 'On {rt}' line, but {rel(ref)} has no Per-skill notes row for it. Fix: add the row, or delete the line."
+            )
+    return out
+
+
+def map_problems(repo):
+    out = []
+    subs = set(re.findall(r'\bsub\.add_parser\("([\w-]+)"\)', (ROOT / "bin/bstack").read_text()))
+    for line in (ROOT / "legacy/MAP.md").read_text().splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if not line.startswith("| `") or len(cells) < 4:
+            continue
+        for token in re.findall(r"`([^`]+)`", cells[0] + " " + cells[3]):
+            if token.startswith("bin/bstack "):
+                if token.split()[1] not in subs:
+                    out.append(
+                        f"legacy/MAP.md: `{token}` is not a bin/bstack subcommand. Fix: use one of {sorted(subs)}."
+                    )
+            elif re.match(r"(skills|hooks|output-styles|script|bin|agents)/", token):
+                if not any((base / token.rstrip("/")).exists() for base in (ROOT / "legacy", ROOT)):
+                    out.append(
+                        f"legacy/MAP.md: `{token}` exists neither in legacy/ nor in the repo. Fix: point the row at a path that exists."
+                    )
+    return out
+
+
+def coverage_problems(repo):
+    out = []
+    help_text = repo.skills["bstack-help"].read_text()
+    for name in repo.skills:
+        if name.startswith("principle-") or name == "bstack-help":
+            continue
+        if not re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", help_text):
+            out.append(
+                f"skills/{name} is not named in skills/bstack-help/SKILL.md. Fix: add a one-line row to its 'Pick a skill' table (and a forks.md row if bstack-help is a pstack file)."
+            )
+    return out
+
+
+def git(*args, stdin=None):
+    return subprocess.run(["git", "-C", str(SCRIPT_ROOT), *args], capture_output=True, input=stdin)
+
+
+def port_blobs():
+    """path -> bytes for every file in the port import commit, or None when this clone lacks the commit."""
+    tree = git("ls-tree", "-r", PORT_COMMIT)
+    if tree.returncode:
+        return None
+    entries = [(f.split()[2], f.split("\t", 1)[1]) for f in tree.stdout.decode().splitlines()]
+    batch = git("cat-file", "--batch", stdin="".join(f"{sha}\n" for sha, _ in entries).encode()).stdout
+    out, pos = {}, 0
+    for _, path in entries:
+        header_end = batch.index(b"\n", pos)
+        size = int(batch[pos:header_end].split()[2])
+        out[path] = batch[header_end + 1 : header_end + 1 + size]
+        pos = header_end + size + 2
+    return out
+
+
+def rename_module():
+    loader = importlib.machinery.SourceFileLoader("rename_upstream", str(SCRIPT_ROOT / "script/rename-upstream"))
+    spec = importlib.util.spec_from_loader("rename_upstream", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+def port_problems(repo):
+    blobs = port_blobs()
+    if blobs is None:
+        print(
+            f"note: commit {PORT_COMMIT} is not in this clone, so the port checks were skipped. Fix: git fetch --unshallow.",
+            file=sys.stderr,
+        )
+        return []
+    ru = rename_module()
+    rs = ru.rules()
+    port = {ru.rename_text(p, rs): d for p, d in blobs.items() if re.match(r"(skills|agents|hooks)/|models\.json$", p)}
+    out = []
+    for folder in sorted(repo.skills):
+        top = f"skills/{folder}/"
+        if not any(p.startswith(top) for p in port) and not repo.is_local(top):
+            out.append(
+                f"{top} is not in the port import commit {PORT_COMMIT} and is not in third_party/pstack/local-paths.txt. Fix: add `{top}` to local-paths.txt."
+            )
+    forked = set()
+    for cell in re.findall(r"^\| ((?:`[^`]+`(?:, )?)+) \|", (ROOT / "third_party/pstack/forks.md").read_text(), re.M):
+        forked.update(re.findall(r"`([^`]+)`", cell))
+    changed = set()
+    for path, data in port.items():
+        if repo.is_local(path):
+            continue
+        try:
+            expect = ru.rename_text(data.decode(), rs)
+            got = (ROOT / path).read_text() if (ROOT / path).exists() else None
+        except UnicodeDecodeError:
+            continue
+        if got != expect:
+            changed.add(path)
+            if path not in forked:
+                what = "was deleted" if got is None else "differs from the port"
+                out.append(
+                    f"{path} {what} but has no row in third_party/pstack/forks.md. Fix: add a row (path, what changed, why, date), or revert the file."
+                )
+    for path in sorted(forked - changed):
+        out.append(
+            f"third_party/pstack/forks.md has a row for {path}, which matches the port. Fix: delete the stale row."
+        )
+    return out
+
+
+def readme_problems(repo):
+    sec = section((ROOT / "README.md").read_text(), "Tests") or ""
+    return [
+        f"README.md Tests section does not name tests/{t.name}. Fix: add it with what it covers."
+        for t in sorted((ROOT / "tests").glob("*.sh"))
+        if f"tests/{t.name}" not in sec
     ]
+
+
+def error_code_problems(repo):
+    out = []
+    sources = "".join((ROOT / f).read_text() for f in ("bin/bstack", "install.sh", "cutover.sh") if (ROOT / f).exists())
+    for path in repo.skills.values():
+        for m in re.finditer(r"^Errors\b[^\n]*BSTACK_[^\n]*?: ([A-Z_, ]+)\.?$", path.read_text(), re.M):
+            for code in re.findall(r"[A-Z][A-Z_]+", m.group(1)):
+                if f"BSTACK_{code}" not in sources:
+                    out.append(
+                        f"{rel(path)}: Errors line names {code}, but BSTACK_{code} is in none of bin/bstack, install.sh, cutover.sh. Fix: use a code the scripts raise."
+                    )
+    return out
+
+
+def doc_path_problems(repo):
+    owned = [ROOT / "README.md", ROOT / "legacy/MAP.md", *repo.playbooks.values(), MODE / "SKILL.md"]
+    for p in repo.local_paths:
+        base = ROOT / p
+        owned += sorted(base.rglob("*.md")) if base.is_dir() else [base]
+    out = []
+    for f in dict.fromkeys(owned):
+        if not f.is_file() or rel(f).as_posix().startswith(SKIP_DIRS):
+            continue
+        skill_dir = SKILLS / rel(f).parts[1] if rel(f).parts[0] == "skills" else f.parent
+        for m in DOC_PATH.finditer(f.read_text()):
+            p = m.group(1).rstrip(".")
+            if not any((b / p).exists() for b in (ROOT, ROOT / "legacy", f.parent, skill_dir)):
+                out.append(
+                    f"{rel(f)}: `{p}` does not exist. Fix: correct the path, or drop the mention if the file is gone."
+                )
+    return out
+
+
+REPO_CHECKS = (
+    playbook_list_problems,
+    playbook_shape_problems,
+    principle_problems,
+    models_problems,
+    platform_problems,
+    map_problems,
+    coverage_problems,
+    port_problems,
+    readme_problems,
+    error_code_problems,
+    doc_path_problems,
+)
+
+
+def default_paths():
+    found = [p for d in ("skills", "agents") for p in (ROOT / d).rglob("*.md")]
+    return [p for p in found if not rel(p).as_posix().startswith(SKIP_DIRS)] + [ROOT / "legacy/MAP.md"]
+
+
+def main(args):
+    files = [a for a in args if a.endswith(".md")]
+    paths = [Path(a).resolve() for a in files] or default_paths()
+    repo = Repo()
     failed = 0
     for path in paths:
-        for p in problems(path):
-            rel = path.relative_to(ROOT) if path.is_relative_to(ROOT) else path
-            print(f"{rel}: {p}")
+        for p in file_problems(path, repo):
+            print(f"{rel(path)}: {p}")
             failed = 1
+    if "--repo" in args:
+        for check in REPO_CHECKS:
+            for p in check(repo):
+                print(p)
+                failed = 1
     return failed
 
 

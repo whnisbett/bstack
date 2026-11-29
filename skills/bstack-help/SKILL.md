@@ -100,6 +100,16 @@ The default answer is `/bstack-mode`, which runs most of the others when its ste
 | Leave the harness a note: a misfire, "keep doing this", or a missing skill | [`/see-me`](../see-me/SKILL.md) |
 | Work through the period's notes and sessions into harness PRs | [`/recitation`](../recitation/SKILL.md) |
 | Stop agents from repeating the same mistakes in this repo | [`/correct`](../correct/SKILL.md) |
+| Plan their day from chat and ticket asks, carrying unfinished rows forward | [`/majordomo`](../majordomo/SKILL.md) |
+| Remove AI-generated code slop and tidy code style before commit | [`/deslop`](../deslop/SKILL.md) |
+| Find a PR's failing checks and fix them | [`/fix-ci`](../fix-ci/SKILL.md) |
+| Resolve merge conflicts and re-run build and tests | [`/fix-merge-conflicts`](../fix-merge-conflicts/SKILL.md) |
+| Read the review comments on the current PR | [`/get-pr-comments`](../get-pr-comments/SKILL.md) |
+| Tidy a PR's history and description so it is easy to review, without changing behavior | [`/make-pr-easy-to-review`](../make-pr-easy-to-review/SKILL.md) |
+| Audit a branch for bugs and security (two reviewers) and code quality together | [`/thermos`](../thermos/SKILL.md) |
+| Audit a branch's diff for bugs, breaking changes and security only | [`/thermo-nuclear-review`](../thermo-nuclear-review/SKILL.md) |
+| Audit a branch's code quality only: abstractions, giant files, branching growth | [`/thermo-nuclear-code-quality-review`](../thermo-nuclear-code-quality-review/SKILL.md) |
+| Summarize what they committed over a period | [`/what-did-i-get-done`](../what-did-i-get-done/SKILL.md) |
 | Find their way around bstack | `/bstack-help` |
 
 If a skill directory next to this one is missing from the table, read its frontmatter and route by its description. The `principle-*` directories are covered under principles below.

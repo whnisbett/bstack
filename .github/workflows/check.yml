@@ -31,3 +31,8 @@ jobs:
             while read -r f; do echo "::warning file=$f::This PR changes a check or its exemptions. billy reads it before merging."; done
       - name: Tests
         run: script/test
+      - name: Install bun
+        run: npm install --global bun@1.4.4
+      - name: watch-pr tests
+        working-directory: skills/bstack-mode/scripts
+        run: bun install --frozen-lockfile && bun test watch-pr

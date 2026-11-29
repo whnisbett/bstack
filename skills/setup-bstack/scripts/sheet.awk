@@ -10,7 +10,7 @@ function sheet_roles(roles, panel,    n) {
   split("", roles)
   split("", panel)
   n = 0
-  # Stamped from plugins/bstack/models.json; edit there and rerun tools/generate.mjs.
+  # Defaults come from models.json at the repo root; script/check-skills keeps the skills' copies in step.
   roles[++n] = "feature, refactoring"
   roles[++n] = "bug-fix"
   roles[++n] = "perf-issue"
