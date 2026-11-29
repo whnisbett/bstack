@@ -10,7 +10,7 @@ Write so a tired engineer understands on the first read.
 - Cut every word that does no work.
 - Use the short, everyday word: "use", not "utilize".
 - When a rule makes a sentence worse, fix the sentence another way or leave it alone.
-- Write the real symbol, file, flag, or command name, not a synonym or a description of it.
+- Write the real symbol, file, flag, or command name, not a synonym. The first time, also say what it does in plain words.
 - Don't invent jargon. Use the words a developer would say out loud. Say what a named pattern means the first time.
 
 ## Vary the rhythm

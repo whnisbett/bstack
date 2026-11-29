@@ -35,6 +35,7 @@ import json
 import math
 import os
 import random
+import re
 import shutil
 import stat
 import subprocess
@@ -1234,6 +1235,51 @@ def cmd_see_me_close(a):
 
 CHUNK_CHARS = 160_000
 BEFORE_CHARS = 600
+CONFUSION_PATTERNS = (
+    r"what (?:do|did) you mean",
+    r"what does (?:that|this|it|\S+(?: \S+){0,4}) mean",
+    r"what(?:'s| is| are) (?:the |a |an |this |that |these )?[\"'`]?[\w\- ./]{2,40}[\"'`]?\s*\?",
+    r"what(?:'s| is) (?:that|this)\b",
+    r"i (?:don'?t|do not) (?:know|understand|get|follow) what",
+    r"(?:don'?t|do not|didn'?t) (?:understand|follow)",
+    r"no idea what",
+    r"not sure what .{0,40}(?:means|is|are)\b",
+    r"explain (?:it |that |this )?(?:simply|more simply|like|in plain|plainly|to me)",
+    r"plain (?:english|words|language)",
+    r"in english\b",
+    r"\bjargon",
+    r"\bopaque\b",
+    r"\bmade[- ]up (?:name|term|word|label)",
+    r"\beli5\b",
+    r"layman",
+    r"too technical",
+    r"simpler terms",
+    r"(?:^|\s)/bro\b",
+    r"bstack:bro",
+    r"^\s*huh\b",
+    r"^\s*\?+\s*$",
+    r"\bconfus",
+    r"meaning\?",
+    r"what the (?:hell|heck|fuck) is",
+    r"which (?:one|thing) is",
+    r"\bvague",
+    r"not (?:being )?clear",
+    r"\bunclear\b",
+    r"communicate (?:more )?(?:clearly|learly)",
+    r"be (?:more )?clear",
+    r"\bwtf\b",
+    r"what(?:'s| is| does) .{1,40} mean\b",
+    r"(?:referring|refer) to",
+    r"simple (?:story|terms|words|version)",
+    r"\bsimpler\b",
+    r"dumb (?:it|this) down",
+    r"(?:normal|human|regular) (?:words|language|english|terms)",
+    r"stop (?:using|saying|calling)",
+    r"what\?\s*$",
+    r"be more specific",
+    r"descriptive",
+)
+CONFUSION = re.compile("|".join(f"(?:{p})" for p in CONFUSION_PATTERNS), re.I | re.M)
 
 
 def session_prompts(path, since):
@@ -1249,6 +1295,8 @@ def session_prompts(path, since):
             if d.get("entrypoint") == "sdk-cli":
                 return cwd, [], []
             cwd = cwd or d.get("cwd")
+            if d.get("isCompactSummary") or (d.get("origin") or {}).get("kind", "human") != "human":
+                continue
             content = (d.get("message") or {}).get("content")
             if d.get("type") == "assistant" and isinstance(content, list):
                 for c in content:
@@ -1304,10 +1352,16 @@ def write_notes_md(path):
         f.write("\n".join(L) + "\n")
 
 
+def is_confusion(prompt):
+    """A raw candidate, not a confirmed case: in the 2026-11-29 research, 45 of 160 matches were billy not following a term."""
+    return bool(CONFUSION.search(prompt[:1500]))
+
+
 def write_prompt_chunks(out, since):
+    """Writes prompts/NN.md and returns (sessions, chunks, typed prompts, confusion candidates)."""
     root = os.path.join(CH, "projects")
     cutoff = dt.datetime.fromisoformat(since.replace("Z", "+00:00")).timestamp()
-    blocks = []
+    blocks, typed, confused = [], 0, 0
     for proj in sorted(os.listdir(root)) if os.path.isdir(root) else []:
         pdir = os.path.join(root, proj)
         if not os.path.isdir(pdir):
@@ -1326,6 +1380,9 @@ def write_prompt_chunks(out, since):
                 "",
             ]
             for p in prompts:
+                if p["prompt"] != "[billy interrupted]":
+                    typed += 1
+                    confused += is_confusion(p["prompt"])
                 if p["before"]:
                     L.append("agent: " + p["before"].replace("\n", " "))
                 L += ["billy: " + p["prompt"].replace("\n", "\n  "), ""]
@@ -1342,7 +1399,7 @@ def write_prompt_chunks(out, since):
     for i, c in enumerate(chunks, start=1):
         with open(os.path.join(out, "prompts", f"{i:02d}.md"), "w", encoding="utf-8") as f:
             f.write(c)
-    return len(blocks), len(chunks)
+    return len(blocks), len(chunks), typed, confused
 
 
 def cmd_recitation_gather(a):
@@ -1353,7 +1410,7 @@ def cmd_recitation_gather(a):
     os.makedirs(out)
     os.chmod(RECITATION, 0o700)
     write_notes_md(os.path.join(out, "notes.md"))
-    sessions, chunks = write_prompt_chunks(out, since)
+    sessions, chunks, typed, confused = write_prompt_chunks(out, since)
     log = subprocess.run(
         ["git", "-C", REPO, "log", "main", f"--since={since}", "--format=%h %ad %s", "--date=short"],
         text=True,
@@ -1361,9 +1418,13 @@ def cmd_recitation_gather(a):
     )
     with open(os.path.join(out, "history.md"), "w", encoding="utf-8") as f:
         f.write(f"# bstack main since {since}\n\n{log.stdout or 'no commits'}\n")
-    write_json(os.path.join(out, "window.json"), {"since": since, "until": until})
+    per_100 = round(100 * confused / typed, 1) if typed else 0.0
+    confusion = {"raw_candidates": confused, "typed_prompts": typed, "per_100": per_100}
+    write_json(os.path.join(out, "window.json"), {"since": since, "until": until, "confusion_prompts": confusion})
     print(out)
     print(f"window {since} to {until}: {sessions} sessions in {chunks} prompt chunks")
+    print(f"confusion prompts: {confused} of {typed} ({per_100} per 100)")
+    print("  raw candidate count from a regex; in the 2026-11-29 research 45 of 160 candidates were real cases")
 
 
 def cmd_recitation_done(a):

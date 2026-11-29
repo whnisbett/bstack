@@ -87,6 +87,9 @@ mkdir -p "$T/ch/projects/q"
   echo '{"type":"user","timestamp":"2026-11-27T09:01:00Z","message":{"content":"no, that is the wrong repo"}}'
   echo '{"type":"user","timestamp":"2026-11-27T09:02:00Z","message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]}}'
   echo '{"type":"user","timestamp":"2026-11-27T09:03:00Z","message":{"content":"<system-reminder>HIDDEN</system-reminder>"}}'
+  echo '{"type":"user","timestamp":"2026-11-27T09:04:00Z","message":{"content":"wtf do you mean the grouping switch?"}}'
+  echo '{"type":"user","timestamp":"2026-11-27T09:05:00Z","message":{"content":"<command-name>/bstack:bro</command-name><command-args></command-args>"}}'
+  echo '{"type":"user","isCompactSummary":true,"timestamp":"2026-11-27T09:06:00Z","message":{"content":"COMPACT-SUMMARY billy asked what is a pool?"}}'
 } >"$T/ch/projects/q/sess2.jsonl"
 mkdir -p "$T/ch/projects/shadow"
 echo "{\"type\":\"user\",\"cwd\":\"$T/bh/shadow/work-X\",\"timestamp\":\"2026-11-27T09:00:00Z\",\"message\":{\"content\":\"SHADOW-PROMPT\"}}" >"$T/ch/projects/shadow/sh.jsonl"
@@ -98,6 +101,8 @@ check "gather writes notes, prompts, history and window" "[ -f $R/notes.md ] && 
 check "prompts carry the agent text before them" "echo \"\$P\" | grep -q 'agent: I put it in dataops-hub.' && echo \"\$P\" | grep -q 'billy: no, that is the wrong repo'"
 check "interrupts are kept, harness tags and old prompts dropped" "echo \"\$P\" | grep -q 'billy interrupted' && ! echo \"\$P\" | grep -q HIDDEN && ! echo \"\$P\" | grep -q TOO-OLD"
 check "shadow and headless sessions are skipped" "! echo \"\$P\" | grep -q SHADOW-PROMPT && ! echo \"\$P\" | grep -q HEADLESS-PROMPT"
+check "compact summaries are not prompts" "! echo \"\$P\" | grep -q COMPACT-SUMMARY"
+check "gather counts confusion prompts over typed prompts" "echo \"\$out\" | grep -qF 'confusion prompts: 2 of 6 (33.3 per 100)' && grep -q '\"raw_candidates\": 2' $R/window.json"
 check "notes.md lists open notes and closed-without-fix ones" "grep -q 'old gripe' $R/notes.md && grep -q 'Closed without a fix' $R/notes.md"
 "$B" recitation "done" "$R" >/dev/null
 check "done starts the next window at this gather's end" "[ \"\$(cat $T/bh/recitation/last_run)\" = \"\$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))[\"until\"])' $R/window.json)\" ]"

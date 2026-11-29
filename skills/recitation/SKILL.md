@@ -14,7 +14,7 @@ Run `${CLAUDE_PLUGIN_ROOT}/bin/bstack recitation gather`. It prints a folder und
 - `notes.md`: the open see-me notes, plus the notes closed without a fix.
 - `prompts/NN.md`: billy's typed prompts from every session since the last recitation, across all projects. Each prompt comes with the agent text just before it.
 - `history.md`: bstack main commits in the window.
-- `window.json`: the window's start and end.
+- `window.json`: the window's start and end, and `confusion_prompts`: how many typed prompts matched a regex for billy not following a term. It is a raw candidate count. In the 2026-11-29 research, 45 of 160 candidates were real cases.
 
 Pass `--since <ISO>` only when billy names a different window.
 
