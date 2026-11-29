@@ -90,3 +90,13 @@ One entry per install, appended by install.sh: the live tag, the date, and the c
 - CHANGELOG: install live-20261129-aceca89
 - Merge pull request #15 from whnisbett/see-me-recitation
 - see-me and recitation: harness feedback notes and a cross-session review
+
+## live-20261129-564071c (2026-11-29)
+- CHANGELOG: install live-20261129-1303f6c
+- CHANGELOG: install live-20261129-aceca89
+- Merge pull request #18 from whnisbett/claude-md-trim
+- Merge pull request #17 from whnisbett/ci-structure-checks
+- home/CLAUDE.md: drop rules that made agents ask and contradict bstack
+- ci(structure): check skills, playbooks, principles and routing in pre-commit and CI
+- Merge pull request #16 from whnisbett/recitation-root-cause
+- recitation: find root causes before recommending fixes
