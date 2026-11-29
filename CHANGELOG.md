@@ -78,3 +78,10 @@ One entry per install, appended by install.sh: the live tag, the date, and the c
 - Merge pull request #11 from whnisbett/claude-md-skill-homes
 - CLAUDE.md: repo-specific skills and runbooks live in their repo
 - CHANGELOG: install live-20261127-a9614af
+
+## live-20261129-aceca89 (2026-11-29)
+- Merge pull request #14 from whnisbett/design-shotgun-skill
+- Merge pull request #13 from whnisbett/majordomo-step4-tables
+- majordomo: tables for the step 4 proposal, GitHub as a source
+- design-shotgun: show 3-4 layouts of one output to pick from
+- CHANGELOG: install live-20261128-2d0c851
