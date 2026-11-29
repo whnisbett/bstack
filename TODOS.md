@@ -98,3 +98,8 @@ Releases 1 and 2 are built and live. Each item below waits on its trigger in "De
 - **Context:** Found in the PR #2 review on 2026-11-26 and left for later.
 - **Effort estimate:** human S / CC S
 - **Priority:** P3
+
+## Hook that announces infra writes
+- **What:** A PreToolUse hook on Bash that matches `gcloud`, `kubectl`, `terraform`, `alembic upgrade`, `bq`, `gsutil` and `git push` to main, and asks billy before running them.
+- **Why:** On 2026-11-29 billy removed the prose rule ("state the exact commands, billy approves") from CLAUDE.md. It caused one-word approvals in every session and didn't reliably stop anything. If the guard is wanted, a hook enforces it.
+- **Context:** recitation 2026-11-29, trend 1 and trend 8.
