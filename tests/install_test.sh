@@ -156,6 +156,7 @@ t_rollback() {
   t2=$(cat "$BSTACK_HOME/CURRENT")
   check "second install moves to a new tag" "[ '$t1' != '$t2' ]"
   check "second install CHANGELOG lists the new commit" "grep -A2 '## $t2' $T/repo/CHANGELOG.md | grep -q -- '- second'"
+  check "second install CHANGELOG leaves out the first install's own commit" "! sed -n '/## $t2/,\$p' $T/repo/CHANGELOG.md | grep -q -- '- CHANGELOG: install'"
   "$INSTALL" --rollback >/dev/null 2>&1
   check "rollback restores the first tag's state" "[ \"$fp1\" = \"\$(fingerprint)\" ]"
   teardown

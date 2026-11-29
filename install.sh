@@ -311,7 +311,7 @@ log "installed $TAG (was ${PREV:-none}); backup in $B"
 changelog() {
   local since entry
   if [ -n "$PREV" ] && git -C "$REPO" rev-parse -q --verify "refs/tags/$PREV" >/dev/null; then
-    since=$(git -C "$REPO" log --format='- %s' "$PREV..$TAG")
+    since=$(git -C "$REPO" log --format='- %s' --invert-grep --grep='^CHANGELOG: install ' "$PREV..$TAG")
   else
     since="- first install"
   fi
