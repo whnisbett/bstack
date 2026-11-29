@@ -39,7 +39,7 @@ Skip arena Phases C, D, and E. Adversaries find different failures, so the verdi
 
 ## Models
 
-Role defaults, stamped from `plugins/bstack/models.json` (edit there, rerun `tools/generate.mjs`). A matching role line in the `bstack-models.md` override sheet overrides each at runtime; `/setup-bstack` writes it and lists its path per runtime.
+Role defaults, from `models.json` at the repo root (edit there; `script/check-skills` fails until this copy matches). A matching role line in the `bstack-models.md` override sheet overrides each at runtime; `/setup-bstack` writes it and lists its path per runtime.
 
 - interrogate reviewers: `opus`, `fable`, `sonnet`, `haiku`
 

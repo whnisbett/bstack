@@ -1,4 +1,4 @@
-### Multi-phase or multi-PR plan
+### Multi-phase plan
 
 Resolve the driver skill through [bstack-mode's Non-negotiables](../SKILL.md#non-negotiables).
 

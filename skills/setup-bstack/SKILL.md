@@ -95,7 +95,7 @@ Check whether the project already has a formal verification skill (a project ski
 
 ## Models
 
-Stamped from `plugins/bstack/models.json` (edit there, rerun `tools/generate.mjs`).
+From `models.json` at the repo root (edit there; `script/check-skills` fails until this copy matches).
 
 - Available Claude models: `opus`, `fable`, `sonnet`, `haiku`
 - Default panel: `opus`, `fable`, `sonnet`, `haiku`

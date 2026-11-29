@@ -1,7 +1,6 @@
 ---
 name: revive
 description: Bring part of billy's old harness (from before the pstack switch) back into bstack when bstack falls short. Takes an old skill or piece from legacy/ and the gap, picks the smallest fit (edit, playbook, principle or skill), writes it in bstack's format and opens a PR. Use for /bstack:revive grill-me "bstack never interrogates the plan", "bring back tradeoffs", "port my old keats skill". NOT for writing a brand-new skill with no legacy source (use bstack-mode's authoring-a-skill playbook) or for asking how to do an old thing in bstack (use bstack-help).
-disable-model-invocation: true
 ---
 
 # Revive

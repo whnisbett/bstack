@@ -42,6 +42,19 @@ repos:
         entry: script/check-skills
         language: script
         files: ^(skills|agents)/.*\.md$|^legacy/MAP\.md$
+      - id: check-structure
+        name: bstack structure (playbooks, principles, models, routing, forks)
+        entry: script/check-skills --repo
+        language: script
+        pass_filenames: false
+        files: ^(skills|agents|legacy|third_party/pstack|tests)/|^(README\.md|models\.json|bin/bstack|install\.sh|cutover\.sh)$
+      - id: plugin-validate
+        name: claude plugin validate (skipped when claude is not installed)
+        entry: >-
+          bash -c 'command -v claude >/dev/null || { echo "claude is not installed, skipped"; exit 0; }; claude plugin validate --strict .'
+        language: system
+        pass_filenames: false
+        files: ^(\.claude-plugin|skills|agents|hooks)/
       - id: rename-upstream
         name: no pstack names left in the copied tree
         entry: script/rename-upstream --check

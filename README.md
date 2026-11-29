@@ -32,7 +32,7 @@ billy's Claude Code harness as one plugin repo, installed from tags of main. Edi
 
 ## Tests
 
-`tests/install_test.sh` (install.sh), `tests/ab_test.sh` (bin/bstack ab, plus ruff) and `tests/watch_test.sh` (bin/bstack-watch) `tests/see_me_test.sh` (bin/bstack see-me and recitation) and `tests/majordomo_test.sh` (majordomo's day.py) run against temp folders and fakes. 
+`tests/install_test.sh` (install.sh), `tests/ab_test.sh` (bin/bstack ab, plus ruff), `tests/watch_test.sh` (bin/bstack-watch), `tests/see_me_test.sh` (bin/bstack see-me and recitation), `tests/majordomo_test.sh` (majordomo's day.py), `tests/merge_eligible_test.sh` (script/merge-eligible), `tests/check_playbooks_test.sh` (project playbook checker) and `tests/skills_test.sh` (script/check-skills and script/rename-upstream) run against temp folders and fakes.
 
 ## First install on a machine
 
