@@ -97,6 +97,8 @@ The default answer is `/bstack-mode`, which runs most of the others when its ste
 | Pick a model for each role and a default effort | [`/setup-bstack`](../setup-bstack/SKILL.md) |
 | Turn their own working habits into a personal mode skill | [`/automate-me`](../automate-me/SKILL.md) |
 | Turn what a finished task taught into skill edits | [`/reflect`](../reflect/SKILL.md) |
+| Leave the harness a note: a misfire, "keep doing this", or a missing skill | [`/see-me`](../see-me/SKILL.md) |
+| Work through the period's notes and sessions into harness PRs | [`/recitation`](../recitation/SKILL.md) |
 | Stop agents from repeating the same mistakes in this repo | [`/correct`](../correct/SKILL.md) |
 | Find their way around bstack | `/bstack-help` |
 

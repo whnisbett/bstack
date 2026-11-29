@@ -1,6 +1,6 @@
 ---
 name: reflect
-description: Mine the active transcript for durable learnings and route each to a concrete edit on an existing skill. Use when the user says reflect.
+description: Mine the active transcript for durable learnings and route each to a concrete edit on an existing skill. Use when the user says reflect. NOT for a week of feedback across sessions or open see-me notes (recitation).
 ---
 
 # Reflect
@@ -27,7 +27,10 @@ dir=$(node <plugin>/skills/reflect/scripts/claude-project-dir.mjs) && node <plug
 
 It prints the first path whose opening typed prompt carries the fragment. Do not reimplement the scan by hand, because a transcript's first line is session metadata and files run to several megabytes. If the line exits 1, work from the conversation in your context and say that the transcript was not found.
 
+Fold in the see-me notes filed in this session: `bstack see-me list --session <session id>` (the transcript's file name without `.jsonl`). Each one is a finding to keep or drop like the rest.
+
 Present Accepted (problem, proposal, skill), Rejected (reason) and Backlog, and wait for approval before editing any skill.
 
+After approval, file each accepted finding on a bstack skill as a note, and edit no copy of it: `bstack see-me new "<problem>" --kind fix|keep|idea --skill bstack:<skill> --proposal "<edit>"`. **recitation** applies it on main with the rest of the period's feedback. For a session note that reflect rejects, run `bstack see-me close <id> --rejected "<reason>"`.
 
-Never edit a skill under `plugins/cache/`. Before approval, show its destination, `.claude/skills/<skill>/` or `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/<skill>/`. For a bstack skill, also say that the copy becomes a separate skill named `<skill>`, beside the plugin's own copy (`bstack:<skill>` on Claude Code). bstack's routing can keep invoking the plugin's copy, so the edit is certain to apply only when the copy is invoked by its own name. After approval, copy the skill folder there and edit the copy. Never open a PR or push.
+For any other skill, never edit one under `plugins/cache/`. Before approval, show its destination, `.claude/skills/<skill>/` or `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/<skill>/`. After approval, edit it there. Never open a PR or push.

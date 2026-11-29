@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
-"""bstack gripe and bstack ab.
+"""bstack see-me, bstack recitation and bstack ab.
 
-  bstack gripe new "<what went wrong>" [--transcript F]   file a gripe locally: ~/.bstack/gripes/<id>/ (summary.md, raw/, meta.json)
-  bstack gripe list [--all]                              open gripes; a bstack main commit mentioning gripe-<id> closes one
+  bstack see-me new "<sentence>" [--kind fix|keep|idea] [--said TEXT] [--skill S] [--proposal TEXT] [--transcript F]
+                       file a harness feedback note: ~/.bstack/see-me/<id>/ (summary.md, raw/, meta.json)
+  bstack see-me list [--all] [--session S]   open notes; a bstack main commit mentioning see-me-<id> fixes one
+  bstack see-me close <id> (--rejected REASON | --dup ID)
+
+  bstack recitation gather [--since ISO]   notes, typed prompts and bstack history since the last recitation
+  bstack recitation done <dir>             start the next window where this gather ended
 
 bstack ab: A/B tests of a bstack skill on real work, run pair by pair by an orchestrating agent.
 
@@ -834,7 +839,16 @@ def cmd_card(a):
     print(out)
 
 
-GRIPES = os.path.join(BH, "gripes")
+NOTES = os.path.join(BH, "see-me")
+OLD_GRIPES = os.path.join(BH, "gripes")
+RECITATION = os.path.join(BH, "recitation")
+SELF_SKILLS = {"see-me", "bstack:see-me", "gripe", "bstack:gripe"}
+BUILTIN_COMMANDS = {
+    "exit", "clear", "compact", "model", "config", "resume", "help", "cost", "status", "login", "logout", "init",
+    "memory", "permissions", "hooks", "agents", "mcp", "fast", "rewind", "context", "ide", "doctor", "add-dir",
+    "plugin", "export", "effort", "usage", "theme", "vim", "terminal-setup", "output-style", "statusline", "bashes",
+}  # fmt: skip
+KINDS = ("fix", "keep", "idea")
 SYSTEM_TAGS = ("<system-reminder>", "<task-notification>", "<local-command", "[Request interrupted")
 BASH_SYSTEMS = {"git", "gh", "gcloud", "gsutil", "kubectl", "bq", "terraform", "superset", "curl", "sky", "alembic"}
 WRITE_WORDS = (
@@ -903,14 +917,26 @@ def command_of(text):
     return name, args
 
 
-def trace_steps(t):
-    steps, meta = (
-        [],
-        {"model": None, "cwd": None, "skill": None, "skill_args": None, "trigger": None, "first": None, "last": None},
+def typed_texts(d):
+    """billy's typed text in a transcript line: no tool results, meta lines or harness tags."""
+    if d.get("type") != "user" or d.get("isMeta"):
+        return []
+    content = (d.get("message") or {}).get("content")
+    texts = (
+        [content] if isinstance(content, str) else [c.get("text", "") for c in content or [] if c.get("type") == "text"]
     )
+    return [t for t in texts if t.strip()]
+
+
+def trace_steps(t):
+    """Steps of a transcript. The subject is the last skill called before any see-me call."""
+    steps = []
+    meta = {"model": None, "cwd": None, "skill": None, "skill_args": None, "trigger": None, "first": None, "last": None}
+    meta.update(self_args=None, last_prompt=None, lines=0)
     pending = {}
     with open(t, encoding="utf-8") as f:
         for line in f:
+            meta["lines"] += 1
             if not line.strip():
                 continue
             d = json.loads(line)
@@ -921,31 +947,31 @@ def trace_steps(t):
             msg = d.get("message") or {}
             content = msg.get("content")
             if d.get("type") == "user":
-                texts = (
-                    [content]
-                    if isinstance(content, str)
-                    else [c.get("text", "") for c in content or [] if c.get("type") == "text"]
-                )
-                results = (
-                    [] if isinstance(content, str) else [c for c in content or [] if c.get("type") == "tool_result"]
-                )
-                for r in results:
-                    step = pending.pop(r.get("tool_use_id"), None)
-                    if step is not None:
-                        step["error"] = bool(r.get("is_error"))
-                for text in texts:
+                if not isinstance(content, str):
+                    for r in (c for c in content or [] if c.get("type") == "tool_result"):
+                        step = pending.pop(r.get("tool_use_id"), None)
+                        if step is not None:
+                            step["error"] = bool(r.get("is_error"))
+                for text in typed_texts(d):
                     name, args = command_of(text)
-                    if name:
+                    if name in SELF_SKILLS:
+                        meta["self_args"] = args or None
+                    elif name in BUILTIN_COMMANDS:
+                        continue
+                    elif name:
                         steps.append({"kind": "command", "name": name})
                         meta.update(skill=name, skill_args=args, trigger="typed", skill_step=len(steps) - 1)
-                    elif text.strip() and not d.get("isMeta") and not text.lstrip().startswith(SYSTEM_TAGS):
+                    elif not text.lstrip().startswith(SYSTEM_TAGS):
                         steps.append({"kind": "prompt"})
+                        meta["last_prompt"] = text.strip()
             elif d.get("type") == "assistant":
                 meta["model"] = msg.get("model") or meta["model"]
                 for c in content or []:
                     if c.get("type") != "tool_use":
                         continue
                     name, inp = c.get("name", ""), c.get("input") or {}
+                    if name == "Skill" and inp.get("skill") in SELF_SKILLS:
+                        continue
                     if name == "Skill":
                         step = {"kind": "skill", "name": inp.get("skill")}
                         meta.update(
@@ -1026,11 +1052,43 @@ def copy_raw(dest, transcript, session):
     os.rename(tmp, os.path.join(dest, "raw"))
 
 
-def cmd_gripe_new(a):
+def index_entry(m):
+    keys = ("id", "at", "kind", "sentence", "session", "subject", "trigger", "repo", "head", "tag")
+    return {k: m.get(k) for k in keys}
+
+
+def migrate_gripes():
+    """Fold ~/.bstack/gripes/ (the old name) into ~/.bstack/see-me/. Safe to rerun; delete once no gripes dir is left."""
+    if not os.path.isdir(OLD_GRIPES):
+        return
+    os.makedirs(NOTES, exist_ok=True)
+    for gid in sorted(os.listdir(OLD_GRIPES)):
+        src, dest = os.path.join(OLD_GRIPES, gid), os.path.join(NOTES, gid)
+        if gid.startswith(".") or not os.path.isdir(src) or os.path.exists(dest):
+            continue
+        mpath = os.path.join(src, "meta.json")
+        m = read_json(mpath)
+        if "subject" not in m:
+            own = m.pop("skill", None) in SELF_SKILLS
+            m["subject"] = None if own else m.get("skill")
+            m.setdefault("kind", None)
+            m.setdefault("said", m.get("skill_args") if own and m.get("trigger") == "typed" else None)
+            write_json(mpath, m)
+        os.rename(src, dest)
+        with open(os.path.join(NOTES, "index.jsonl"), "a", encoding="utf-8") as f:
+            f.write(json.dumps(index_entry(m)) + "\n")
+    if not any(not n.startswith(".") and os.path.isdir(os.path.join(OLD_GRIPES, n)) for n in os.listdir(OLD_GRIPES)):
+        shutil.rmtree(OLD_GRIPES)
+
+
+def cmd_see_me_new(a):
+    migrate_gripes()
     t = find_transcript(a.transcript)
     steps, meta = trace_steps(t)
+    subject = a.skill or meta["skill"]
     start = meta.get("skill_step")
     window = steps[start:] if start is not None else steps[-50:]
+    said = a.said or meta["self_args"] or meta["last_prompt"]
     repo, head = git_info(meta["cwd"])
     tag = (
         open(os.path.join(BH, "CURRENT"), encoding="utf-8").read().strip()
@@ -1039,106 +1097,280 @@ def cmd_gripe_new(a):
     )
     version = run(["claude", "--version"]).strip() if shutil.which("claude") else "unknown"
     session = os.path.basename(t).removesuffix(".jsonl")
-    gid = f"{dt.datetime.now():%Y%m%d-%H%M%S}-{session[:8]}"
+    gid = base = f"{dt.datetime.now():%Y%m%d-%H%M%S}-{session[:8]}"
+    n = 1
+    while os.path.exists(os.path.join(NOTES, gid)) or os.path.exists(os.path.join(NOTES, f".{gid}.tmp")):
+        n += 1
+        gid = f"{base}-{n}"
     fields = [
-        ("gripe", gid),
+        ("note", gid),
+        ("kind", a.kind or "?"),
         ("session", session),
         ("installed tag", tag),
         ("claude", version),
         ("model", meta["model"] or "?"),
         (
-            "skill",
-            f"{meta['skill']} ({meta['trigger']})" if meta["skill"] else "none (CLAUDE.md, hook or output style)",
+            "subject",
+            f"{subject} ({'named' if a.skill else meta['trigger']})"
+            if subject
+            else "none (CLAUDE.md, hook or output style)",
         ),
         ("cwd", meta["cwd"] or "?"),
         ("repo", repo or "not a git repo"),
         ("HEAD now", head or "?"),
+        ("filed at", f"transcript line {meta['lines']}"),
         (
             "window",
-            f"{'from the skill call' if start is not None else 'last 50 steps'}, {meta['first']} to {meta['last']}",
+            f"{'from the subject call' if start is not None else 'last 50 steps'}, {meta['first']} to {meta['last']}",
         ),
     ]
-    body = [
-        f"# gripe {gid}",
-        "",
-        "## What went wrong",
-        "",
-        a.sentence,
-        "",
-        "## Context",
-        "",
-        "| field | value |",
-        "|---|---|",
-    ]
+    body = [f"# see-me {gid}", "", "## Note", "", a.sentence, ""]
+    if said:
+        body += ["## What billy said", "", "> " + said.replace("\n", "\n> "), ""]
+    if a.proposal:
+        body += ["## Proposed change", "", a.proposal, ""]
+    body += ["## Context", "", "| field | value |", "|---|---|"]
     body += [f"| {k} | {cell(v)} |" for k, v in fields]
     body += ["", "## Trace", "", "| # | step | where | result |", "|---|---|---|---|"]
     body += [step_row(i, r) for i, r in enumerate(collapse(window), start=1)]
     body += [
         "",
-        f"Raw context: `raw/` in this folder (full transcript and subagent transcripts). Skill arguments are in `meta.json`. Close it with a bstack commit that mentions `gripe-{gid}`.",
+        f"Raw context: `raw/` in this folder; the note was filed at line {meta['lines']} of the transcript. Close it with a bstack commit that mentions `see-me-{gid}`, or `bstack see-me close {gid}`.",
     ]
-    os.makedirs(GRIPES, exist_ok=True)
-    os.chmod(GRIPES, 0o700)
-    tmp = os.path.join(GRIPES, f".{gid}.tmp")
+    os.makedirs(NOTES, exist_ok=True)
+    os.chmod(NOTES, 0o700)
+    tmp = os.path.join(NOTES, f".{gid}.tmp")
     os.makedirs(tmp)
     copy_raw(tmp, t, session)
     with open(os.path.join(tmp, "summary.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(body) + "\n")
-    entry = {
+    m = {
         "id": gid,
         "at": now(),
+        "kind": a.kind,
         "sentence": a.sentence,
+        "said": said,
+        "proposal": a.proposal,
         "session": session,
-        "skill": meta["skill"],
-        "trigger": meta["trigger"],
+        "subject": subject,
+        "trigger": "named" if a.skill else meta["trigger"],
         "repo": repo,
         "head": head,
         "tag": tag,
+        "transcript": t,
+        "at_line": meta["lines"],
+        "skill_args": meta["skill_args"],
+        "cwd": meta["cwd"],
+        "claude": version,
+        "model": meta["model"],
     }
-    write_json(
-        os.path.join(tmp, "meta.json"),
-        {
-            **entry,
-            "transcript": t,
-            "skill_args": meta["skill_args"],
-            "cwd": meta["cwd"],
-            "claude": version,
-            "model": meta["model"],
-        },
-    )
-    dest = os.path.join(GRIPES, gid)
+    write_json(os.path.join(tmp, "meta.json"), m)
+    dest = os.path.join(NOTES, gid)
     os.rename(tmp, dest)
-    with open(os.path.join(GRIPES, "index.jsonl"), "a", encoding="utf-8") as f:
-        f.write(json.dumps(entry) + "\n")
+    with open(os.path.join(NOTES, "index.jsonl"), "a", encoding="utf-8") as f:
+        f.write(json.dumps(index_entry(m)) + "\n")
     print(dest)
     print(open(os.path.join(dest, "summary.md"), encoding="utf-8").read())
 
 
-def closed_gripes():
+def fixed_notes():
     r = subprocess.run(["git", "-C", REPO, "log", "main", "--format=%h%x00%B%x1e"], text=True, capture_output=True)
-    closed = {}
+    fixed = {}
     for record in r.stdout.split("\x1e") if r.returncode == 0 else []:
         sha, _, msg = record.strip("\n").partition("\x00")
         for word in msg.replace(",", " ").split():
-            if word.startswith("gripe-"):
-                closed.setdefault(word.removeprefix("gripe-").strip(".:;)("), sha)
-    return closed
+            for prefix in ("see-me-", "gripe-"):
+                if word.startswith(prefix):
+                    fixed.setdefault(word.removeprefix(prefix).strip(".:;)("), sha)
+    return fixed
 
 
-def cmd_gripe_list(a):
-    idx = os.path.join(GRIPES, "index.jsonl")
-    entries = [json.loads(x) for x in open(idx, encoding="utf-8") if x.strip()] if os.path.exists(idx) else []
-    closed = closed_gripes()
+def read_jsonl(path):
+    return [json.loads(x) for x in open(path, encoding="utf-8") if x.strip()] if os.path.exists(path) else []
+
+
+def note_states():
+    """Each note with its state: open, fixed in <sha>, rejected: <reason>, or dup of <id>."""
+    closed = {e["id"]: e for e in read_jsonl(os.path.join(NOTES, "ledger.jsonl"))}
+    fixed = fixed_notes()
+    out = []
+    for e in read_jsonl(os.path.join(NOTES, "index.jsonl")):
+        c = closed.get(e["id"])
+        if e["id"] in fixed:
+            state = f"fixed in {fixed[e['id']]}"
+        elif c and c.get("dup"):
+            state = f"dup of {c['dup']}"
+        elif c:
+            state = f"rejected: {c['reason']}"
+        else:
+            state = "open"
+        out.append((e, state))
+    return out
+
+
+def cmd_see_me_list(a):
+    migrate_gripes()
     shown = 0
-    for e in entries:
-        fix = closed.get(e["id"])
-        if fix and not a.all:
+    for e, state in note_states():
+        if (state != "open" and not a.all) or (a.session and e.get("session") != a.session):
             continue
         shown += 1
-        state = f"fixed in {fix}" if fix else "open"
-        print(f"{e['id']}  {state:16}  {e.get('skill') or '-':22}  {e['sentence']}")
+        print(f"{e['id']}  {e.get('kind') or '?':4}  {state[:28]:28}  {e.get('subject') or '-':22}  {e['sentence']}")
     if not shown:
-        print("no open gripes" if not a.all else "no gripes")
+        print("no open notes" if not a.all else "no notes")
+
+
+def cmd_see_me_close(a):
+    migrate_gripes()
+    known = {e["id"] for e, _ in note_states()}
+    for gid in [a.id] + ([a.dup] if a.dup else []):
+        if gid not in known:
+            fail("BSTACK_NO_NOTE", f"no see-me note {gid}", fix="bstack see-me list --all")
+    entry = {"id": a.id, "at": now(), "dup": a.dup} if a.dup else {"id": a.id, "at": now(), "reason": a.rejected}
+    with open(os.path.join(NOTES, "ledger.jsonl"), "a", encoding="utf-8") as f:
+        f.write(json.dumps(entry) + "\n")
+    print(f"{a.id}: {'dup of ' + a.dup if a.dup else 'rejected'}")
+
+
+CHUNK_CHARS = 160_000
+BEFORE_CHARS = 600
+
+
+def session_prompts(path, since):
+    """billy's typed prompts in one main-session transcript, each with the assistant text just before it.
+    Headless `claude -p` sessions (entrypoint sdk-cli: probes, shadows, scripts) have no typed prompts."""
+    prompts, skills, cwd, before = [], set(), None, ""
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            if d.get("entrypoint") == "sdk-cli":
+                return cwd, [], []
+            cwd = cwd or d.get("cwd")
+            content = (d.get("message") or {}).get("content")
+            if d.get("type") == "assistant" and isinstance(content, list):
+                for c in content:
+                    if c.get("type") == "text" and c.get("text", "").strip():
+                        before = c["text"]
+                    elif c.get("type") == "tool_use" and c.get("name") == "Skill":
+                        skills.add(str((c.get("input") or {}).get("skill")))
+                continue
+            for text in typed_texts(d):
+                name, args = command_of(text)
+                if name:
+                    skills.add(name)
+                    text = f"/{name} {args}".strip()
+                elif text.startswith("[Request interrupted"):
+                    text = "[billy interrupted]"
+                elif text.lstrip().startswith(SYSTEM_TAGS):
+                    continue
+                if (d.get("timestamp") or "") >= since:
+                    prompts.append({"ts": d.get("timestamp"), "before": before[-BEFORE_CHARS:], "prompt": text.strip()})
+                before = ""
+    return cwd, sorted(skills), prompts
+
+
+def last_run():
+    p = os.path.join(RECITATION, "last_run")
+    if os.path.exists(p):
+        return open(p, encoding="utf-8").read().strip()
+    return (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def write_notes_md(path):
+    L = ["# Open see-me notes", ""]
+    for e, state in note_states():
+        if state != "open":
+            continue
+        m = read_json(os.path.join(NOTES, e["id"], "meta.json"))
+        L += [
+            f"## {e['id']} ({m.get('kind') or 'kind unknown'}, subject {m.get('subject') or 'unknown'})",
+            "",
+            m["sentence"],
+            "",
+        ]
+        if m.get("said"):
+            L += ["billy said: " + m["said"].replace("\n", " "), ""]
+        if m.get("proposal"):
+            L += ["proposal: " + m["proposal"], ""]
+        L += [f"folder: {os.path.join(NOTES, e['id'])} (filed at transcript line {m.get('at_line', '?')})", ""]
+    rejected = [(e, s) for e, s in note_states() if s.startswith(("rejected", "dup"))]
+    if rejected:
+        L += ["# Closed without a fix (do not re-propose without new evidence)", ""]
+        L += [f"- {e['id']}: {e['sentence']} ({s})" for e, s in rejected]
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(L) + "\n")
+
+
+def write_prompt_chunks(out, since):
+    root = os.path.join(CH, "projects")
+    cutoff = dt.datetime.fromisoformat(since.replace("Z", "+00:00")).timestamp()
+    blocks = []
+    for proj in sorted(os.listdir(root)) if os.path.isdir(root) else []:
+        pdir = os.path.join(root, proj)
+        if not os.path.isdir(pdir):
+            continue
+        for name in sorted(os.listdir(pdir)):
+            path = os.path.join(pdir, name)
+            if not name.endswith(".jsonl") or os.path.getmtime(path) < cutoff:
+                continue
+            cwd, skills, prompts = session_prompts(path, since)
+            if not prompts or (cwd or "").startswith(BH):
+                continue
+            L = [
+                f"## session {name.removesuffix('.jsonl')}",
+                f"cwd: {cwd}",
+                f"skills: {', '.join(skills) or 'none'}",
+                "",
+            ]
+            for p in prompts:
+                if p["before"]:
+                    L.append("agent: " + p["before"].replace("\n", " "))
+                L += ["billy: " + p["prompt"].replace("\n", "\n  "), ""]
+            blocks.append("\n".join(L))
+    os.makedirs(os.path.join(out, "prompts"))
+    chunks, cur = [], ""
+    for b in blocks:
+        if cur and len(cur) + len(b) > CHUNK_CHARS:
+            chunks.append(cur)
+            cur = ""
+        cur += b + "\n"
+    if cur:
+        chunks.append(cur)
+    for i, c in enumerate(chunks, start=1):
+        with open(os.path.join(out, "prompts", f"{i:02d}.md"), "w", encoding="utf-8") as f:
+            f.write(c)
+    return len(blocks), len(chunks)
+
+
+def cmd_recitation_gather(a):
+    migrate_gripes()
+    since = a.since or last_run()
+    until = now()
+    out = os.path.join(RECITATION, f"{dt.datetime.now():%Y%m%d-%H%M%S}")
+    os.makedirs(out)
+    os.chmod(RECITATION, 0o700)
+    write_notes_md(os.path.join(out, "notes.md"))
+    sessions, chunks = write_prompt_chunks(out, since)
+    log = subprocess.run(
+        ["git", "-C", REPO, "log", "main", f"--since={since}", "--format=%h %ad %s", "--date=short"],
+        text=True,
+        capture_output=True,
+    )
+    with open(os.path.join(out, "history.md"), "w", encoding="utf-8") as f:
+        f.write(f"# bstack main since {since}\n\n{log.stdout or 'no commits'}\n")
+    write_json(os.path.join(out, "window.json"), {"since": since, "until": until})
+    print(out)
+    print(f"window {since} to {until}: {sessions} sessions in {chunks} prompt chunks")
+
+
+def cmd_recitation_done(a):
+    w = read_json(os.path.join(a.dir, "window.json"))
+    with open(os.path.join(RECITATION, "last_run"), "w", encoding="utf-8") as f:
+        f.write(w["until"] + "\n")
+    print(f"next recitation starts at {w['until']}")
 
 
 def cmd_off(a):
@@ -1280,14 +1512,32 @@ def main(argv):
     p.set_defaults(fn=cmd_off)
     ab.add_parser("list").set_defaults(fn=cmd_list)
     ab.add_parser("doctor").set_defaults(fn=cmd_doctor)
-    gr = sub.add_parser("gripe").add_subparsers(dest="cmd", required=True)
-    p = gr.add_parser("new")
+    sm = sub.add_parser("see-me").add_subparsers(dest="cmd", required=True)
+    p = sm.add_parser("new")
     p.add_argument("sentence")
+    p.add_argument("--kind", choices=KINDS)
+    p.add_argument("--said")
+    p.add_argument("--skill")
+    p.add_argument("--proposal")
     p.add_argument("--transcript")
-    p.set_defaults(fn=cmd_gripe_new)
-    p = gr.add_parser("list")
+    p.set_defaults(fn=cmd_see_me_new)
+    p = sm.add_parser("list")
     p.add_argument("--all", action="store_true")
-    p.set_defaults(fn=cmd_gripe_list)
+    p.add_argument("--session")
+    p.set_defaults(fn=cmd_see_me_list)
+    p = sm.add_parser("close")
+    p.add_argument("id")
+    g = p.add_mutually_exclusive_group(required=True)
+    g.add_argument("--rejected")
+    g.add_argument("--dup")
+    p.set_defaults(fn=cmd_see_me_close)
+    rc = sub.add_parser("recitation").add_subparsers(dest="cmd", required=True)
+    p = rc.add_parser("gather")
+    p.add_argument("--since")
+    p.set_defaults(fn=cmd_recitation_gather)
+    p = rc.add_parser("done")
+    p.add_argument("dir")
+    p.set_defaults(fn=cmd_recitation_done)
     a = ap.parse_args(argv)
     try:
         a.fn(a)

@@ -111,20 +111,12 @@ bstack/
   experiments/<name>/                # experiment.json, scores.jsonl, A/, B/, metrics/, pairs/, admit.lock
   sessions/<session id>.json         # prompt_seq, written by ab-prompt
   hook.log                           # one JSON line per hook run
-  gripes/<issue>/                    # raw gripe context, kept until close + 1 year
+  see-me/<id>/                       # feedback notes with raw context (gripes before 2026-11-29)
 ```
 
-### Gripes
+### Gripes (now see-me)
 
-Changed 2026-11-26: gripes are local. The GitHub-issue design that was here is dropped. bstack runs on one laptop and gripes are fixed there, so posting would add an approval step, a token and remote writes for nothing in return. The remote-log plan is deferred in `docs/designs/gripe-logs.md`.
-
-`bstack gripe new "<sentence>"` (and `/bstack:gripe`) writes `~/.bstack/gripes/<id>/`, where the id is `<YYYYMMDD-HHMMSS>-<session8>`:
-- `summary.md`: the sentence, a context table (session, installed tag, `claude --version`, model, skill and trigger, cwd, repo, HEAD) and a trace from the most recent skill call (or the last 50 steps). The trace keeps step kind, tool name, error flag, file paths, and the system and action of external writes. It never includes message text, tool output or skill arguments, so it is safe to paste anywhere.
-- `raw/`: a copy of the full transcript and subagent transcripts. Claude Code deletes its own after 30 days, so this copy is the one that lasts.
-- `meta.json`: the skill arguments and the rest of the metadata.
-- One line is appended to `~/.bstack/gripes/index.jsonl`.
-
-`bstack gripe list [--all]` reads the index. A gripe counts as fixed when a commit on bstack main mentions `gripe-<id>`. `bstack gripe promote` (turning a gripe into an eval case) is not built yet.
+Changed 2026-11-29: gripes became see-me notes, which cover misfires, things to keep doing and ideas. A new skill, recitation, works through them. See `docs/designs/see-me-recitation.md`. Gripes went local on 2026-11-26. The remote-log plan is deferred in `docs/designs/gripe-logs.md`.
 
 ### Starting a test
 

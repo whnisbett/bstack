@@ -20,9 +20,11 @@ billy's Claude Code harness as one plugin repo, installed from tags of main. Edi
 
 `bin/bstack ab` runs the pairs. Its driving skill, `harness-ab-test`, is in `legacy/` until it is revived. An agent acts as the orchestrator. It starts each pair, which opens two shadow sessions (X and Y) in a Paradev tab. It watches them with `bstack ab status`, collects them, and has a neutral reviewer write `COMPARE.md`. Then billy picks X, Y or tie per metric. `bstack ab review --final` maps the picks to A and B and runs an exact sign test per metric. The candidate branch must start from the live tag. Shadows run in `~/.bstack/shadow/work-X` and `work-Y`, one pair at a time. Run `bstack ab doctor` after a Claude Code upgrade. `bin/bstack-watch` is a terminal view of headless `stream-json` runs.
 
-## Gripes
+## see-me and recitation
 
-`bstack gripe` (and its skill, `/bstack:gripe`) files a gripe locally in `~/.bstack/gripes/<id>/`, with a summary of this session's trace and the raw transcript. Nothing is posted anywhere. `bstack gripe list` shows the open ones, and a bstack main commit that mentions `gripe-<id>` closes one.
+`bstack see-me` (and its skill, `/bstack:see-me`) files a harness feedback note locally in `~/.bstack/see-me/<id>/`. A note is one of three kinds: `fix`, `keep` or `idea`. It holds billy's words, the skill it is about, a trace and the raw transcript. Nothing is posted anywhere. `bstack see-me list` shows the open notes. A bstack main commit that mentions `see-me-<id>` fixes one, and `bstack see-me close <id> --rejected "<reason>"` closes one without a fix.
+
+`/bstack:recitation` goes over the open notes, every session since the last recitation and bstack history with billy, then opens one PR per agreed theme. `bstack recitation gather` collects the inputs. Design: `docs/designs/see-me-recitation.md`.
 
 ## majordomo
 
@@ -30,7 +32,7 @@ billy's Claude Code harness as one plugin repo, installed from tags of main. Edi
 
 ## Tests
 
-`tests/install_test.sh` (install.sh), `tests/ab_test.sh` (bin/bstack ab, plus ruff) and `tests/watch_test.sh` (bin/bstack-watch) `tests/gripe_test.sh` (bin/bstack gripe) and `tests/majordomo_test.sh` (majordomo's day.py) run against temp folders and fakes. 
+`tests/install_test.sh` (install.sh), `tests/ab_test.sh` (bin/bstack ab, plus ruff) and `tests/watch_test.sh` (bin/bstack-watch) `tests/see_me_test.sh` (bin/bstack see-me and recitation) and `tests/majordomo_test.sh` (majordomo's day.py) run against temp folders and fakes. 
 
 ## First install on a machine
 
