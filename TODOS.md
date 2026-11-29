@@ -2,15 +2,15 @@
 
 Releases 1 and 2 are built and live. Each item below waits on its trigger in "Depends on / blocked by".
 
-## Turn a gripe into an eval case (`bstack gripe promote`)
-- **What:** `bstack gripe promote <id>` writes an eval case under `evals/<skill>/` from a gripe: the skill, its arguments (from `meta.json`), the repo and commit, and one check written from the gripe sentence. Then `bstack ab on` refuses a candidate that fails its skill's cases (the spec's eval gate, step 5 of "Starting a test").
-- **Why:** billy wants checks in place instead of making decisions himself. A gripe that becomes a case means the same misfire can't come back unnoticed.
+## Turn a see-me note into an eval case (`bstack see-me promote`)
+- **What:** `bstack see-me promote <id>` writes an eval case under `evals/<skill>/` from a `fix` note: the skill, its arguments (from `meta.json`), the repo and commit, and one check written from the gripe sentence. Then `bstack ab on` refuses a candidate that fails its skill's cases (the spec's eval gate, step 5 of "Starting a test").
+- **Why:** billy wants checks in place instead of making decisions himself. A note that becomes a case means the same misfire can't come back unnoticed.
 - **Pros:** Builds each skill's eval suite out of real failures, not invented ones.
 - **Cons:** The check is written by hand or by an agent at promote time. A vague check passes everything.
-- **Context:** Gripes are local folders as of 2026-11-26 (`~/.bstack/gripes/<id>/`). `claude plugin eval` runs `evals/**/case.yaml`. envoy has no cases yet.
+- **Context:** Notes are local folders (`~/.bstack/see-me/<id>/`, renamed from gripes 2026-11-29). `claude plugin eval` runs `evals/**/case.yaml`. envoy has no cases yet.
 - **Effort estimate:** human M / CC S
 - **Priority:** P2
-- **Depends on / blocked by:** the first real gripe.
+- **Depends on / blocked by:** the first real note.
 
 ## Spend caps for shadow pairs
 - **What:** A cost cap per side and a cap on total spend per test, as the spec planned (BSTACK_SPEND_CAP).

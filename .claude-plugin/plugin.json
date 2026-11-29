@@ -1,7 +1,7 @@
 {
   "name": "bstack",
   "version": "0.0.0-dev",
-  "description": "billy's Claude Code harness: a renamed copy of pstack (bstack-mode, playbooks, principles), plus install, A/B and gripe tooling. install.sh stamps the live tag into version.",
+  "description": "billy's Claude Code harness: a renamed copy of pstack (bstack-mode, playbooks, principles), plus install, A/B, see-me and recitation tooling. install.sh stamps the live tag into version.",
   "author": {
     "name": "billy"
   },
