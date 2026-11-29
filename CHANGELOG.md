@@ -85,3 +85,8 @@ One entry per install, appended by install.sh: the live tag, the date, and the c
 - majordomo: tables for the step 4 proposal, GitHub as a source
 - design-shotgun: show 3-4 layouts of one output to pick from
 - CHANGELOG: install live-20261128-2d0c851
+
+## live-20261129-1303f6c (2026-11-29)
+- CHANGELOG: install live-20261129-aceca89
+- Merge pull request #15 from whnisbett/see-me-recitation
+- see-me and recitation: harness feedback notes and a cross-session review
