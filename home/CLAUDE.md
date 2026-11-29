@@ -14,7 +14,7 @@
 2. When any flow opens a PR (including bstack-mode's Opening a PR playbook), apply `open-pr` steps 1, 4 and 5 (ticket, body from the template, title) to it. Except in bstack: its PRs carry no Jira ticket.
 
 # Writing style
-1. Plain words over jargon. Say what a thing does ("the GPU box"), not its category ("inference tier").
+1. Call things by the name billy already uses. Anything else (a name you made up, a code name like `planogram_job_grouping`, or a name from a ticket, plan or earlier session) gets described by what it does each time it comes up, or defined once in the same sentence.
 2. Concrete over abstract: numbers, file paths, table names — never "various components".
 3. Short complete sentences, one idea each; lead with the one-sentence version, then detail.
 4. Docs take a neutral factual voice; messages written as billy use I/me.

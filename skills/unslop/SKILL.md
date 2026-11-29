@@ -15,9 +15,9 @@ Rule numbers are stable ids that other skills cite. A removed rule leaves a gap.
 8. Say "is" or "has", not "serves as", "stands as", "boasts", "features".
 9. No "not just X, but Y". State the point.
 10. Don't force ideas into threes.
-11. One name per thing. Repeat it.
+11. One name per thing, and use the name the reader already uses. Don't coin a label for something new. Describe what it does each time it comes up.
 12. No "from X to Y" unless X and Y sit on a real scale.
-13. No em dashes, en dashes, or hyphens used as dashes, and no parentheses in their place. Use a period or a comma.
+13. No em dashes, en dashes, or hyphens used as dashes. Use a period, a comma, or parentheses.
 14. A colon goes before a list or an example, never mid-sentence as a connector.
 15. Don't bold every proper noun or acronym.
 16. No bold label and colon that restates its line ("**Performance:** Performance improved..."). A bold lead-in that ends in a period and adds new detail is fine.
