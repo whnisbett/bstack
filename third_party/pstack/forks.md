@@ -16,3 +16,5 @@ Renames from `renames.tsv` are not listed. When pulling a newer port, reapply ea
 | `skills/technical-writing/SKILL.md` | Keeps the real identifier but says what it does the first time it appears. | The old rule forbade describing the thing, which pushed code names into replies. | 2026-11-29 |
 | `skills/bstack-mode/SKILL.md` | "Writing the reply" drops the dash and colon rules that repeat unslop, and renders playbook reply items in the user's words, not the playbook's. | Playbook terms reached billy as unexplained names. | 2026-11-29 |
 | `skills/bstack-mode/playbooks/feature.md` | Step 1 also asks whether the feature needs to exist and checks prior art (the repo, then how other teams solve it, by web research). | Moved from billy's global CLAUDE.md, which now holds only what the model cannot work out. | 2026-11-29 |
+| `skills/bstack-help/SKILL.md` | Table row for `/tldr`. | script/check-skills fails when a skill is missing from bstack-help. | 2026-11-30 |
+| `skills/bstack-help/references/recipes.md` | Recipe line for `/tldr` after `/bro`. | billy asked for a few-line cut of the last reply; `/bro` restates it at full length. | 2026-11-30 |
