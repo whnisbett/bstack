@@ -4,3 +4,4 @@ skills/design-shotgun/
 skills/majordomo/
 skills/recitation/
 skills/see-me/
+skills/tldr/
