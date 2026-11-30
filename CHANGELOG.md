@@ -117,3 +117,7 @@ One entry per install, appended by install.sh: the live tag, the date, and the c
 ## live-20261129-8b4b1d3 (2026-11-29)
 - Merge pull request #22 from whnisbett/install-changelog-skip-self
 - fix(install): leave install's own CHANGELOG commits out of each entry
+
+## live-20261130-6c73b22 (2026-11-30)
+- Merge pull request #23 from whnisbett/tldr-skill
+- feat(skills): add tldr, a few-line cut of the last reply
