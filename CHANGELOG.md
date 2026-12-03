@@ -127,3 +127,17 @@ One entry per install, appended by install.sh: the live tag, the date, and the c
 - Merge pull request #24 from whnisbett/pinned-feature
 - feat(pin-down): rename golden to recorded, allow a whole-run example, list effects as data
 - feat(bstack-mode): add the Pinned feature playbook and the pin-down interview
+
+## live-20261203-01d9787 (2026-12-03)
+- Merge remote-tracking branch 'origin/main'
+- Merge pull request #27 from whnisbett/majordomo-agents
+- Merge remote-tracking branch 'origin/main' into majordomo-agents
+- Merge pull request #26 from whnisbett/majordomo-readable-board
+- Merge pull request #25 from whnisbett/lab-notebook
+- Merge branch 'lab-notebook' into majordomo-agents
+- Merge remote-tracking branch 'origin/main' into lab-notebook
+- feat(majordomo): the Paradev task board is the list
+- feat(majordomo): review and investigation bots, waiting rows
+- Merge branch 'lab-notebook' into majordomo-agents
+- feat(lab-notebook): dated notebook entries with a checked schema
+- feat(majordomo): board as Markdown grouped by kind, list written without an approval step
