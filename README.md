@@ -28,7 +28,7 @@ billy's Claude Code harness as one plugin repo, installed from tags of main. Edi
 
 ## majordomo
 
-`/bstack:majordomo` keeps billy's list for the day in `~/.bstack/majordomo/YYYY-MM-DD.md`. Each run scans the sources in `~/.bstack/majordomo/sources.md` (kept out of this repo; template in `skills/majordomo/sources.example.md`), carries unfinished rows with a rolled count, and proposes the list. `skills/majordomo/scripts/day.py board` prints what's left without an agent. keats, which it replaces, stays in `legacy/`.
+`/bstack:majordomo` keeps billy's list for the day in `~/.bstack/majordomo/YYYY-MM-DD.md`. Each run scans the sources in `~/.bstack/majordomo/sources.md` (kept out of this repo; template in `skills/majordomo/sources.example.md`), carries unfinished rows with a rolled count, and proposes the list. `skills/majordomo/scripts/day.py board` prints what's left without an agent. For each PR review and each investigation on the list, `skills/majordomo/scripts/agent.py` starts a bot in its own Paradev workspace. A review bot leaves a pending GitHub review, an investigation bot writes a lab-notebook entry, and each one DMs billy on Slack when it's done. keats, which it replaces, stays in `legacy/`.
 
 ## lab-notebook
 

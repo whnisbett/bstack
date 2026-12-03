@@ -5,7 +5,7 @@ Copy to `~/.bstack/majordomo/sources.md` and fill in. majordomo scans every sour
 Default window: since the start of the last workday.
 
 ## Chat: <connector name>
-- My user id: <id>
+- My user id: <id> (bots also DM this id when they finish)
 - Searches, each since the window:
   - messages to me (DMs and group DMs)
   - mentions of me in channels

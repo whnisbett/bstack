@@ -5,10 +5,13 @@
   day.py board [--date D]          print what's left today, as Markdown grouped by kind
   day.py stamp [--date D] [--at T] set "Last scan" to now (or T, YYYY-MM-DDTHH:MM)
 
-Rows are in billy's order. state is one of next, later, done, dropped. next and later rows carry to the
-next day with rolled + 1; done and dropped rows stay behind. A row needs attention at rolled >= 3.
-kind is one of now, review, quick, build and picks the row's group on the board. item is the short title
-the board prints, at most 50 characters; context goes in note.
+Rows are in billy's order. state is one of next, later, waiting, done, dropped. next and later rows carry
+to the next day with rolled + 1; waiting rows (blocked on someone else, who and since in note) carry with
+rolled unchanged; done and dropped rows stay behind. A row needs attention at rolled >= 3.
+kind is one of now, review, quick, build, investigate and picks the row's group on the board. item is the
+short title the board prints, at most 50 characters; context goes in note.
+agent names the Paradev workspace of a bot majordomo launched for the row (scripts/agent.py). The board
+shows it as running until agent.py done writes agents/<agent>.md, then as ready with that file's first line.
 Errors start with a MAJORDOMO_ code and end with the fix.
 Override for tests: MAJORDOMO_HOME.
 """
@@ -20,10 +23,18 @@ import re
 import sys
 from pathlib import Path
 
-COLUMNS = ["state", "kind", "item", "ticket", "source", "done when", "rolled", "note", "evidence"]
-STATES = ("next", "later", "done", "dropped")
-CARRIES = ("next", "later")
-GROUPS = {"now": "Now", "review": "Reviews", "quick": "Quick (under 15 min)", "build": "Build"}
+COLUMNS = ["state", "kind", "item", "ticket", "source", "done when", "rolled", "note", "evidence", "agent"]
+STATES = ("next", "later", "waiting", "done", "dropped")
+CARRIES = ("next", "later", "waiting")
+GROUPS = {
+    "now": "Now",
+    "review": "Reviews",
+    "investigate": "Investigations",
+    "quick": "Quick (under 15 min)",
+    "build": "Build",
+}
+WAITING = "Waiting on others"
+LATER = "Later (moves to tomorrow)"
 STUCK = "Stuck (rolled 3+)"
 ITEM_MAX = 50
 FLAG_AT = 3
@@ -52,10 +63,13 @@ def parse(path):
     if not lines:
         return m.group(1).strip(), rows
     header = [c.strip() for c in CELL_SPLIT.split(lines[0].strip().strip("|"))]
+    legacy = header == COLUMNS[:-1]
+    if legacy:
+        header = COLUMNS
     if header != COLUMNS:
         raise DayError(f"MAJORDOMO_BAD_HEADER: {path} columns are {header}. Use: | {' | '.join(COLUMNS)} |")
     for n, line in enumerate(lines[2:], start=3):
-        cells = [c.strip() for c in CELL_SPLIT.split(line.strip().strip("|"))]
+        cells = [c.strip() for c in CELL_SPLIT.split(line.strip().strip("|"))] + ([""] if legacy else [])
         if len(cells) != len(COLUMNS):
             raise DayError(f"MAJORDOMO_BAD_ROW: {path} table line {n} has {len(cells)} cells, needs {len(COLUMNS)}.")
         row = dict(zip(COLUMNS, cells))
@@ -104,14 +118,16 @@ def start(day):
     if prev:
         last_scan, prev_rows = parse(prev)
         for r in prev_rows:
-            if r["state"] in CARRIES:
+            if r["state"] == "waiting":
+                carried.append({**r, "source": "carried", "evidence": ""})
+            elif r["state"] in CARRIES:
                 carried.append({**r, "state": "next", "source": "carried", "rolled": r["rolled"] + 1, "evidence": ""})
     home().mkdir(parents=True, exist_ok=True)
     path.write_text(render(day, last_scan, carried))
     print(f"{path} created. Scan since: {last_scan}")
     print(f"Carried {len(carried)} from {prev.stem if prev else 'nothing'}.")
     for r in carried:
-        if r["rolled"] >= FLAG_AT:
+        if r["rolled"] >= FLAG_AT and r["state"] != "waiting":
             print(f"  needs a choice: {r['ticket'] or '-'} {r['item']} (rolled {r['rolled']})")
 
 
@@ -124,9 +140,21 @@ def stamp(day, at):
     print(f"Last scan: {at}")
 
 
+def agent_status(r):
+    if not r["agent"]:
+        return ""
+    result = home() / "agents" / f"{r['agent']}.md"
+    if result.exists():
+        first = result.read_text().strip().splitlines()
+        return f" · **ready:** {first[0] if first else r['agent']}"
+    return f" · agent running ({r['agent']})"
+
+
 def group(r):
+    if r["state"] == "waiting":
+        return WAITING
     if r["state"] == "later":
-        return "Later (moves to tomorrow)"
+        return LATER
     if r["rolled"] >= FLAG_AT and r["kind"] == "build":
         return STUCK
     return GROUPS[r["kind"]]
@@ -139,9 +167,12 @@ def board(day):
     _, rows = parse(path)
     left = [r for r in rows if r["state"] in CARRIES]
     done = [r for r in rows if r["state"] == "done"]
-    print(f"**{day.strftime('%a %-d %b')} · {len(left)} left · {len(done)} done**")
+    waiting = sum(r["state"] == "waiting" for r in left)
+    ready = sum(" **ready:**" in agent_status(r) for r in left)
+    counts = [f"{len(left) - waiting} left", f"{waiting} waiting", f"{ready} ready from agents", f"{len(done)} done"]
+    print(f"**{day.strftime('%a %-d %b')} · " + " · ".join(c for c in counts if not c.startswith("0 ")) + "**")
     n = 0
-    for name in [*GROUPS.values(), STUCK, "Later (moves to tomorrow)"]:
+    for name in [*GROUPS.values(), STUCK, WAITING, LATER]:
         members = [r for r in left if group(r) == name]
         if not members:
             continue
@@ -149,8 +180,9 @@ def board(day):
         for r in members:
             n += 1
             ticket = f" · {r['ticket']}" if r["ticket"] not in ("", "—") and r["ticket"] not in r["item"] else ""
-            flag = " ⚑" if r["rolled"] >= FLAG_AT else ""
-            print(f"{n}. {r['item']}{ticket}{flag}")
+            flag = " ⚑" if r["rolled"] >= FLAG_AT and r["state"] != "waiting" else ""
+            note = f" · {r['note']}" if r["state"] == "waiting" and r["note"] else ""
+            print(f"{n}. {r['item']}{ticket}{flag}{note}{agent_status(r)}")
     if done:
         print("\n**Done**\n")
         for r in done:
