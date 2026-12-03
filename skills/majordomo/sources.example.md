@@ -5,7 +5,7 @@ Copy to `~/.bstack/majordomo/sources.md` and fill in. majordomo scans every sour
 Default window: since the start of the last workday.
 
 ## Chat: <connector name>
-- My user id: <id>
+- My user id: <id> (bots also DM this id when they finish)
 - Searches, each since the window:
   - messages to me (DMs and group DMs)
   - mentions of me in channels
@@ -13,7 +13,7 @@ Default window: since the start of the last workday.
 
 ## Tickets: <tracker name>
 - Search: <query for open issues assigned to me or mentioning me, changed since the window>
-- File new tickets with: <skill name>
+- File new tickets with: <skill name> (only for tasks billy chooses to track in Jira)
 - Comments and status changes with: <connector or CLI>
 
 ## Code: <forge, e.g. GitHub via gh>
