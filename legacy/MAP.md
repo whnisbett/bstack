@@ -4,7 +4,7 @@ Each piece of the pre-pstack harness, its nearest bstack piece today, and what t
 
 | Old piece | Nearest bstack piece | What only the old piece did | Revived |
 |---|---|---|---|
-| `skills/grill-me` | `in-your-own-words`, `sharpen`, `reframe` | Interviews billy one question at a time, each with a recommended answer, walking a plan's decision tree until shared understanding. The bstack skills restate or rewrite a prompt and don't interrogate. | no |
+| `skills/grill-me` | `in-your-own-words`, `sharpen`, `reframe` | Interviews billy one question at a time, each with a recommended answer, walking a plan's decision tree until shared understanding. The bstack skills restate or rewrite a prompt and don't interrogate. | `skills/pin-down/` (2026-12-03): the one-question-at-a-time interview with a recommended answer per question, pointed at a feature's behavior, not a plan. It returns a claim list for tests. Interrogating a plan's decision tree stayed behind. |
 | `skills/tradeoffs` | Prototype playbook, `principle-exhaust-the-design-space`, `arena` | Writes a 2-3 option brief for one decision checked against code and tickets, for billy to pick. The bstack pieces settle a fork by building prototypes. | no |
 | `skills/diagnose` | Bug fix, Perf issue, Runtime forensics, Trace forensics playbooks, `principle-fix-root-causes`, `tdd` | An explicit minimise step and a closing "what would have prevented this" question. Links to `grill-with-docs/DOMAIN-AWARENESS.md` and `/improve-codebase-architecture`, which don't exist. | no |
 | `skills/harness-ab-test` (+ `bin/bstack ab`, still installed) | Eval playbook | Shadow pairs on billy's real tasks, his X/Y picks per pair, and a sign test across pairs. The Eval playbook runs one blinded bakeoff with an AI judge. | no |

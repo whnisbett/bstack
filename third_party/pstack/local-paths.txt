@@ -6,3 +6,5 @@ skills/lab-notebook/
 skills/recitation/
 skills/see-me/
 skills/tldr/
+skills/pin-down/
+skills/bstack-mode/playbooks/pinned-feature.md
