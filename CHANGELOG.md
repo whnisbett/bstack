@@ -121,3 +121,9 @@ One entry per install, appended by install.sh: the live tag, the date, and the c
 ## live-20261130-6c73b22 (2026-11-30)
 - Merge pull request #23 from whnisbett/tldr-skill
 - feat(skills): add tldr, a few-line cut of the last reply
+
+## live-20261203-3433b5b (2026-12-03)
+- chore(home): keep autoCompactWindow of 1000000 per model in settings.json
+- Merge pull request #24 from whnisbett/pinned-feature
+- feat(pin-down): rename golden to recorded, allow a whole-run example, list effects as data
+- feat(bstack-mode): add the Pinned feature playbook and the pin-down interview
