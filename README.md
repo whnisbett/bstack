@@ -30,9 +30,13 @@ billy's Claude Code harness as one plugin repo, installed from tags of main. Edi
 
 `/bstack:majordomo` keeps billy's list for the day in `~/.bstack/majordomo/YYYY-MM-DD.md`. Each run scans the sources in `~/.bstack/majordomo/sources.md` (kept out of this repo; template in `skills/majordomo/sources.example.md`), carries unfinished rows with a rolled count, and proposes the list. `skills/majordomo/scripts/day.py board` prints what's left without an agent. keats, which it replaces, stays in `legacy/`.
 
+## lab-notebook
+
+`/bstack:lab-notebook` keeps billy's investigations and experiments in `~/Projects/experiments`, one `YYYY-MM-DD-slug/` folder each, with a NOTES.md whose header and sections `skills/lab-notebook/scripts/nb check` enforces. `nb find` searches it and `nb index` rewrites its INDEX.md. The investigation playbook opens an entry before it digs.
+
 ## Tests
 
-`tests/install_test.sh` (install.sh), `tests/ab_test.sh` (bin/bstack ab, plus ruff), `tests/watch_test.sh` (bin/bstack-watch), `tests/see_me_test.sh` (bin/bstack see-me and recitation), `tests/majordomo_test.sh` (majordomo's day.py), `tests/merge_eligible_test.sh` (script/merge-eligible), `tests/check_playbooks_test.sh` (project playbook checker) and `tests/skills_test.sh` (script/check-skills and script/rename-upstream) run against temp folders and fakes.
+`tests/install_test.sh` (install.sh), `tests/ab_test.sh` (bin/bstack ab, plus ruff), `tests/watch_test.sh` (bin/bstack-watch), `tests/see_me_test.sh` (bin/bstack see-me and recitation), `tests/majordomo_test.sh` (majordomo's day.py), `tests/lab_notebook_test.sh` (lab-notebook's nb), `tests/merge_eligible_test.sh` (script/merge-eligible), `tests/check_playbooks_test.sh` (project playbook checker) and `tests/skills_test.sh` (script/check-skills and script/rename-upstream) run against temp folders and fakes.
 
 ## First install on a machine
 
