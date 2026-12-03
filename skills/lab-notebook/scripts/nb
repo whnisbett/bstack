@@ -1,0 +1,242 @@
+#!/usr/bin/env python3
+"""billy's lab notebook: one folder per entry under NB_HOME (default ~/Projects/experiments).
+
+An entry is `YYYY-MM-DD-slug/` holding NOTES.md, the code that produced its numbers,
+small results in runs/, and regenerable pulls in data/ (gitignored). NOTES.md opens with
+a header between `---` lines, one `key: value` per line, lists as `[a, b]`:
+
+    ---
+    question: Why does the vendor's tracker show 20% more hours than our scorecard?
+    answer: 645 h gap = benchmark tasks 54 h + job-switch gaps 587 h + 4 h unexplained
+    status: answered
+    asked_by: Dana
+    tickets: [ABC-12]
+    tags: [vendor-hours, scorecard]
+    ---
+
+then the SECTIONS below as `## ` headings, in that order.
+
+    nb new <slug> --question Q [--asked-by NAME] [--tickets A,B] [--tags a,b] [--date D]
+    nb check [ENTRY ...]   validate entries (all when none named); exit 1 on any error
+    nb index               rewrite INDEX.md, newest first
+    nb find WORDS...       entries whose header matches every word, then body matches
+"""
+
+import argparse
+import datetime as dt
+import os
+import re
+import sys
+from pathlib import Path
+
+HOME = Path(os.environ.get("NB_HOME", Path.home() / "Projects" / "experiments"))
+KEYS = ["question", "answer", "status", "asked_by", "tickets", "tags"]
+LISTS = {"tickets", "tags"}
+STATUSES = ["open", "answered", "abandoned", "superseded"]
+SECTIONS = ["Answer", "Evidence", "Method", "Ruled out", "Rerun", "Open questions", "Log"]
+ENTRY_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})-[a-z0-9]+(-[a-z0-9]+)*$")
+NOT_ENTRIES = {"sandbox"}
+
+TEMPLATE = """---
+question: {question}
+answer:
+status: open
+asked_by: {asked_by}
+tickets: [{tickets}]
+tags: [{tags}]
+---
+
+# {title}
+
+## Answer
+
+## Evidence
+
+## Method
+
+## Ruled out
+
+## Rerun
+
+## Open questions
+
+## Log
+
+### {date}
+
+- Opened: {question}
+"""
+
+
+class Bad(Exception):
+    pass
+
+
+def entries():
+    return sorted(
+        (p for p in HOME.iterdir() if p.is_dir() and not p.name.startswith(".") and p.name not in NOT_ENTRIES),
+        key=lambda p: p.name,
+    )
+
+
+def parse(entry):
+    """Return (header dict, body text). Raise Bad naming the fix."""
+    notes = entry / "NOTES.md"
+    if not notes.is_file():
+        raise Bad(f"NB_NO_NOTES {entry.name}: no NOTES.md. Run `nb new` or write one from the template.")
+    text = notes.read_text()
+    m = re.match(r"---\n(.*?)\n---\n(.*)", text, re.S)
+    if not m:
+        raise Bad(f"NB_NO_HEADER {entry.name}: NOTES.md must open with a `---` header holding {', '.join(KEYS)}.")
+    header = {}
+    for line in m.group(1).splitlines():
+        if not line.strip():
+            continue
+        key, sep, value = line.partition(":")
+        if not sep:
+            raise Bad(f"NB_BAD_LINE {entry.name}: header line {line!r} is not `key: value`.")
+        key, value = key.strip(), value.strip()
+        if key in LISTS:
+            if not (value.startswith("[") and value.endswith("]")):
+                raise Bad(f"NB_BAD_LIST {entry.name}: {key} must be a list like [a, b] or [].")
+            value = [v.strip() for v in value[1:-1].split(",") if v.strip()]
+        header[key] = value
+    return header, m.group(2)
+
+
+def problems(entry):
+    out = []
+    if not ENTRY_RE.match(entry.name):
+        out.append(f"NB_BAD_NAME {entry.name}: name entries YYYY-MM-DD-slug, lowercase words joined by '-'.")
+    try:
+        header, body = parse(entry)
+    except Bad as e:
+        return out + [str(e)]
+    missing = [k for k in KEYS if k not in header]
+    if missing:
+        out.append(f"NB_MISSING_KEY {entry.name}: header lacks {', '.join(missing)}.")
+    status = header.get("status", "")
+    if status.split(":")[0].strip() not in STATUSES:
+        out.append(f"NB_BAD_STATUS {entry.name}: status {status!r}. Use one of {', '.join(STATUSES)} (superseded: <entry>).")
+    if status.startswith("superseded") and not status.partition(":")[2].strip():
+        out.append(f"NB_BAD_STATUS {entry.name}: write `superseded: <entry that replaces it>`.")
+    if status == "answered" and not header.get("answer"):
+        out.append(f"NB_NO_ANSWER {entry.name}: an answered entry states its answer in one line in the header.")
+    if not header.get("question"):
+        out.append(f"NB_NO_QUESTION {entry.name}: state the question in the header.")
+    found = re.findall(r"^## (.+?)\s*$", body, re.M)
+    if [s for s in found if s in SECTIONS] != SECTIONS:
+        out.append(f"NB_SECTIONS {entry.name}: sections must be {' / '.join(SECTIONS)}, in that order; found {' / '.join(found) or 'none'}.")
+    return out
+
+
+def resolve(name):
+    p = HOME / name.rstrip("/")
+    if not p.is_dir():
+        raise Bad(f"NB_NO_ENTRY {name}: no such entry in {HOME}. `nb find` lists entries.")
+    return p
+
+
+def cmd_new(a):
+    slug = a.slug.lower()
+    name = f"{a.date}-{slug}"
+    if not ENTRY_RE.match(name):
+        raise Bad(f"NB_BAD_NAME {name}: the slug takes lowercase words joined by '-'.")
+    same = [p.name for p in HOME.glob(f"*-{slug}") if p.is_dir()] if HOME.is_dir() else []
+    if same:
+        raise Bad(f"NB_EXISTS {same[0]}: that slug is taken. Extend it with a new Log entry, or pick another slug.")
+    entry = HOME / name
+    entry.mkdir(parents=True)
+    (entry / "NOTES.md").write_text(
+        TEMPLATE.format(
+            question=a.question,
+            asked_by=a.asked_by,
+            tickets=", ".join(t for t in a.tickets.split(",") if t),
+            tags=", ".join(t for t in a.tags.split(",") if t),
+            title=a.question,
+            date=a.date,
+        )
+    )
+    print(entry)
+
+
+def cmd_check(a):
+    targets = [resolve(n) for n in a.entries] if a.entries else entries()
+    errs = [e for t in targets for e in problems(t)]
+    for e in errs:
+        print(e, file=sys.stderr)
+    print(f"{len(targets)} checked, {len(errs)} problems")
+    return 1 if errs else 0
+
+
+def cell(s):
+    return str(s).replace("|", "\\|").replace("\n", " ")
+
+
+def cmd_index(a):
+    rows = []
+    for e in reversed(entries()):
+        try:
+            h, _ = parse(e)
+        except Bad:
+            h = {"question": "(no header: run `nb check`)"}
+        rows.append(
+            f"| [{e.name}]({e.name}/NOTES.md) | {cell(h.get('question', ''))} | {cell(h.get('answer', ''))} "
+            f"| {cell(h.get('status', ''))} | {cell(', '.join(h.get('tickets') or []))} |"
+        )
+    (HOME / "INDEX.md").write_text(
+        "# Lab notebook index\n\nWritten by `nb index`; edit the entries, not this file.\n\n"
+        "| entry | question | answer | status | tickets |\n|---|---|---|---|---|\n" + "\n".join(rows) + "\n"
+    )
+    print(f"INDEX.md: {len(rows)} entries")
+
+
+def cmd_find(a):
+    words = [w.lower() for w in a.words]
+    head_hits, body_hits = [], []
+    for e in reversed(entries()):
+        try:
+            h, body = parse(e)
+        except Bad:
+            h, body = {}, (e / "NOTES.md").read_text() if (e / "NOTES.md").is_file() else ""
+        head = " ".join([e.name] + [" ".join(v) if isinstance(v, list) else v for v in h.values()]).lower()
+        if all(w in head for w in words):
+            head_hits.append((e, h))
+        elif all(w in (head + body).lower() for w in words):
+            body_hits.append((e, h))
+    for e, h in head_hits + body_hits:
+        print(f"{e.name}  [{h.get('status', '?')}]  {h.get('question', '')}")
+        if h.get("answer"):
+            print(f"    {h['answer']}")
+    if not head_hits + body_hits:
+        print("no match")
+
+
+def main():
+    p = argparse.ArgumentParser(prog="nb")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    n = sub.add_parser("new")
+    n.add_argument("slug")
+    n.add_argument("--question", required=True)
+    n.add_argument("--asked-by", default="billy")
+    n.add_argument("--tickets", default="")
+    n.add_argument("--tags", default="")
+    n.add_argument("--date", default=dt.date.today().isoformat())
+    c = sub.add_parser("check")
+    c.add_argument("entries", nargs="*")
+    sub.add_parser("index")
+    f = sub.add_parser("find")
+    f.add_argument("words", nargs="+")
+    a = p.parse_args()
+    if a.cmd != "new" and not HOME.is_dir():
+        print(f"NB_NO_HOME {HOME}: no notebook here. Set NB_HOME or run `nb new`.", file=sys.stderr)
+        return 1
+    try:
+        return {"new": cmd_new, "check": cmd_check, "index": cmd_index, "find": cmd_find}[a.cmd](a) or 0
+    except Bad as e:
+        print(e, file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
