@@ -19,6 +19,8 @@ Swap in the real paths, skills, and done checks. Informal wording works.
 - Bug in an app: `/bstack-mode repro this with /verify. if it repros on main, fix it and show me a video as proof.`
 - Bug with a cheap test: `/bstack-mode repro <bug> first. if there's a cheap test path, /tdd it. then fix and rerun.`
 - Feature: `/bstack-mode add <behavior>. <current output> stays byte-identical. verify both.`
+- Feature that must not break silently: `/bstack-mode build <feature> as a pinned feature.` It interviews you with `/pin-down`, waits for your approval of the claim list, then writes the tests before the code.
+- Only the test list: `/pin-down <feature>`
 - Refactor: `/bstack-mode move <code> into one module, zero behavior change. record the current output first and prove it's unchanged after.`
 - Perf: `/bstack-mode <operation> takes <time> on <fixture>. trace it, fix the measured cause, show me before and after.`
 
