@@ -2,11 +2,13 @@
 """majordomo's day file: one Markdown table per day in ~/.bstack/majordomo/YYYY-MM-DD.md.
 
   day.py start [--date D]          create today's file, carrying unfinished rows from the latest earlier day
-  day.py board [--date D]          print what's left today
+  day.py board [--date D]          print what's left today, as Markdown grouped by kind
   day.py stamp [--date D] [--at T] set "Last scan" to now (or T, YYYY-MM-DDTHH:MM)
 
 Rows are in billy's order. state is one of next, later, done, dropped. next and later rows carry to the
 next day with rolled + 1; done and dropped rows stay behind. A row needs attention at rolled >= 3.
+kind is one of now, review, quick, build and picks the row's group on the board. item is the short title
+the board prints, at most 50 characters; context goes in note.
 Errors start with a MAJORDOMO_ code and end with the fix.
 Override for tests: MAJORDOMO_HOME.
 """
@@ -18,9 +20,12 @@ import re
 import sys
 from pathlib import Path
 
-COLUMNS = ["state", "item", "ticket", "source", "done when", "rolled", "evidence"]
+COLUMNS = ["state", "kind", "item", "ticket", "source", "done when", "rolled", "note", "evidence"]
 STATES = ("next", "later", "done", "dropped")
 CARRIES = ("next", "later")
+GROUPS = {"now": "Now", "review": "Reviews", "quick": "Quick (under 15 min)", "build": "Build"}
+STUCK = "Stuck (rolled 3+)"
+ITEM_MAX = 50
 FLAG_AT = 3
 CELL_SPLIT = re.compile(r"(?<!\\)\|")
 
@@ -57,6 +62,15 @@ def parse(path):
         if row["state"] not in STATES:
             raise DayError(
                 f"MAJORDOMO_BAD_STATE: {path} table line {n} state '{row['state']}'. Use one of {', '.join(STATES)}."
+            )
+        if row["kind"] not in GROUPS:
+            raise DayError(
+                f"MAJORDOMO_BAD_KIND: {path} table line {n} kind '{row['kind']}'. Use one of {', '.join(GROUPS)}."
+            )
+        if len(row["item"]) > ITEM_MAX:
+            raise DayError(
+                f"MAJORDOMO_LONG_ITEM: {path} table line {n} item is {len(row['item'])} characters. "
+                f"Cut it to {ITEM_MAX} and move the rest to note."
             )
         if not row["rolled"].isdigit():
             raise DayError(f"MAJORDOMO_BAD_ROLLED: {path} table line {n} rolled '{row['rolled']}'. Use a whole number.")
@@ -110,32 +124,37 @@ def stamp(day, at):
     print(f"Last scan: {at}")
 
 
-def line(r):
-    ticket = r["ticket"] or "—"
-    flag = f"  rolled {r['rolled']} ⚑" if r["rolled"] >= FLAG_AT else (f"  rolled {r['rolled']}" if r["rolled"] else "")
-    out = f"  {ticket:<9}{r['item']}{flag}"
-    if r["done when"]:
-        out += f"\n  {'':<9}done when: {r['done when']}"
-    return out
+def group(r):
+    if r["state"] == "later":
+        return "Later (moves to tomorrow)"
+    if r["rolled"] >= FLAG_AT and r["kind"] == "build":
+        return STUCK
+    return GROUPS[r["kind"]]
 
 
 def board(day):
     path = day_path(day)
     if not path.exists():
         raise DayError(f"MAJORDOMO_NO_DAY: no plan for {day.isoformat()}. Run /majordomo to make one.")
-    last_scan, rows = parse(path)
-    by = {s: [r for r in rows if r["state"] == s] for s in STATES}
-    total = len(rows) - len(by["dropped"])
-    print(f"majordomo · {day.strftime('%a %-d %b')} · last scan {last_scan}\n")
-    print("NEXT (your order)")
-    print("\n".join(line(r) for r in by["next"]) or "  nothing left")
-    if by["later"]:
-        print("\nLATER (moves to tomorrow)")
-        print("\n".join(line(r) for r in by["later"]))
-    print(f"\nDONE  {len(by['done'])} of {total}")
-    for r in by["done"]:
-        print(f"  ✓ {r['ticket'] + ' ' if r['ticket'] else ''}{r['item']}  {r['evidence']}".rstrip())
-    print("\nNew asks since the last scan: run /majordomo to rescan")
+    _, rows = parse(path)
+    left = [r for r in rows if r["state"] in CARRIES]
+    done = [r for r in rows if r["state"] == "done"]
+    print(f"**{day.strftime('%a %-d %b')} · {len(left)} left · {len(done)} done**")
+    n = 0
+    for name in [*GROUPS.values(), STUCK, "Later (moves to tomorrow)"]:
+        members = [r for r in left if group(r) == name]
+        if not members:
+            continue
+        print(f"\n**{name}**\n")
+        for r in members:
+            n += 1
+            ticket = f" · {r['ticket']}" if r["ticket"] not in ("", "—") and r["ticket"] not in r["item"] else ""
+            flag = " ⚑" if r["rolled"] >= FLAG_AT else ""
+            print(f"{n}. {r['item']}{ticket}{flag}")
+    if done:
+        print("\n**Done**\n")
+        for r in done:
+            print(f"- ~~{r['item']}~~")
 
 
 def main(argv):

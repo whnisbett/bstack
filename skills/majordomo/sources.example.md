@@ -9,7 +9,7 @@ Default window: since the start of the last workday.
 - Searches, each since the window:
   - messages to me (DMs and group DMs)
   - mentions of me in channels
-  - my own messages (for promises, and to mark asks handled)
+  - my own messages (for promises, and to mark asks handled). Fetch them in full: a channel or DM read may leave out thread replies, and a short search result cuts the text.
 
 ## Tickets: <tracker name>
 - Search: <query for open issues assigned to me or mentioning me, changed since the window>
