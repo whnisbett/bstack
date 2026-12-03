@@ -1,60 +1,42 @@
 #!/usr/bin/env python3
 """Bots majordomo starts without asking, each in its own Paradev workspace.
 
-  agent.py review OWNER/REPO PR --notify SLACK_ID
+  agent.py review OWNER/REPO PR --task TASK --notify SLACK_ID
       a review bot on the PR's head: /code-review, findings left as one pending (unsubmitted) GitHub review
-  agent.py investigate SLUG --question Q --notify SLACK_ID [--asked-by NAME] [--repo OWNER/REPO]
+  agent.py investigate SLUG --question Q --task TASK --notify SLACK_ID [--asked-by NAME] [--repo OWNER/REPO]
       a read-only bot that answers Q in a lab-notebook entry; in a project-less session unless --repo
   agent.py done NAME SUMMARY
-      what a bot runs last: writes agents/NAME.md, whose first line the board shows as ready
+      what a bot runs last: writes agents/NAME.md, whose first line the board shows as ready, and pops a
+      Paradev desktop notification with sound (a Slack DM to yourself never pings)
 
-Launching prints the workspace name to put in the row's agent column. A launch whose workspace exists
-already prints that name and starts nothing. Errors start with a MAJORDOMO_ code and end with the fix.
-Overrides for tests: MAJORDOMO_HOME, PARADEV_BIN.
+Launching links the workspace to the board task and labels the task agent/<workspace>. A launch whose
+workspace exists already prints that name and starts nothing. Errors start with a MAJORDOMO_ code and end
+with the fix. Overrides for tests: MAJORDOMO_HOME, PARADEV_BIN.
 """
 
 import argparse
-import json
-import os
 import re
-import subprocess
 import sys
 from pathlib import Path
 
+from board import BoardError, find, home, label, paradev, relabel
+
 SKILLS = Path(__file__).resolve().parents[2]
 ME = Path(__file__).resolve()
-
-
-class AgentError(Exception):
-    pass
-
-
-def home():
-    return Path(os.environ.get("MAJORDOMO_HOME", Path.home() / ".bstack" / "majordomo"))
-
-
-def paradev(*args):
-    cmd = [os.environ.get("PARADEV_BIN", "paradev"), *args, "--json"]
-    r = subprocess.run(cmd, capture_output=True, text=True)
-    if r.returncode:
-        raise AgentError(
-            f"MAJORDOMO_PARADEV: `{' '.join(cmd[:4])} ...` failed: {r.stderr.strip()[:300]}. Run `paradev auth whoami`."
-        )
-    return json.loads(r.stdout or "null")
 
 
 def project_for(repo):
     for p in paradev("projects", "list"):
         if p.get("repo", "").lower().rstrip("/").removesuffix(".git").endswith("/" + repo.lower()):
             return p["id"]
-    raise AgentError(f"MAJORDOMO_NO_PROJECT: no Paradev project for {repo}. Add the repo in Paradev, then rerun.")
+    raise BoardError(f"MAJORDOMO_NO_PROJECT: no Paradev project for {repo}. Add the repo in Paradev, then rerun.")
 
 
 def ending(name, notify):
     return f"""
 When you finish, and also when you stop early:
-1. Run `python3 {ME} done {name} "<one line: the result, with a link>"`.
-2. Send that same line to billy as a Slack DM: slack_send_message to channel {notify}.
+1. Run `python3 {ME} done {name} "<one line: the result, with a link>"`. It also pops billy a desktop notification.
+2. Send that same line to billy as a Slack DM, as his record: slack_send_message to channel {notify}.
 Never message anyone else, never post on GitHub except the pending review this prompt allows, and never submit, approve or merge anything."""
 
 
@@ -83,7 +65,8 @@ def existing(name):
     return any(w.get("name") == name for w in paradev("workspaces", "list", "--local"))
 
 
-def launch(name, prompt, where):
+def launch(name, prompt, where, task_ref):
+    task = find(task_ref)
     if existing(name):
         print(f"{name} exists")
         return
@@ -96,11 +79,16 @@ def launch(name, prompt, where):
         name,
         "--tag",
         "majordomo",
+        "--task",
+        task["id"],
         "--agent",
         "claude",
         "--prompt",
         prompt,
     )
+    if label(task, "agent") != name:
+        labels = relabel(list(task.get("labels") or []), "agent", name)
+        paradev("tasks", "update", task["slug"], "--tracker", "superset", "--labels", ",".join(labels))
     print(name)
 
 
@@ -115,12 +103,14 @@ def main(argv):
     r.add_argument("repo")
     r.add_argument("pr", type=int)
     r.add_argument("--notify", required=True)
+    r.add_argument("--task", required=True)
     i = sub.add_parser("investigate")
     i.add_argument("slug")
     i.add_argument("--question", required=True)
     i.add_argument("--notify", required=True)
     i.add_argument("--asked-by", default="billy")
     i.add_argument("--repo")
+    i.add_argument("--task", required=True)
     d = sub.add_parser("done")
     d.add_argument("name")
     d.add_argument("summary")
@@ -128,20 +118,20 @@ def main(argv):
     try:
         if a.cmd == "review":
             name = f"review-{slugify(a.repo.split('/')[-1])}-{a.pr}"
-            launch(
-                name, review_prompt(name, a.repo, a.pr, a.notify), ["--project", project_for(a.repo), "--pr", str(a.pr)]
-            )
+            where = ["--project", project_for(a.repo), "--pr", str(a.pr)]
+            launch(name, review_prompt(name, a.repo, a.pr, a.notify), where, a.task)
         elif a.cmd == "investigate":
             slug = slugify(a.slug)
             name = f"investigate-{slug}"
             where = ["--project", project_for(a.repo), "--branch", name] if a.repo else ["--session"]
-            launch(name, investigate_prompt(name, slug, a.question, a.asked_by, a.notify), where)
+            launch(name, investigate_prompt(name, slug, a.question, a.asked_by, a.notify), where, a.task)
         else:
             out = home() / "agents" / f"{a.name}.md"
             out.parent.mkdir(parents=True, exist_ok=True)
             out.write_text(a.summary.strip() + "\n")
+            paradev("notifications", "show", f"majordomo: {a.name} is ready", "--body", a.summary.strip(), "--sound")
             print(out)
-    except AgentError as e:
+    except BoardError as e:
         print(e, file=sys.stderr)
         return 1
     return 0

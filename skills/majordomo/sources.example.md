@@ -13,7 +13,7 @@ Default window: since the start of the last workday.
 
 ## Tickets: <tracker name>
 - Search: <query for open issues assigned to me or mentioning me, changed since the window>
-- File new tickets with: <skill name>
+- File new tickets with: <skill name> (only for tasks billy chooses to track in Jira)
 - Comments and status changes with: <connector or CLI>
 
 ## Code: <forge, e.g. GitHub via gh>
