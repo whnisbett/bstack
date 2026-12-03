@@ -102,7 +102,8 @@ The default answer is `/bstack-mode`, which runs most of the others when its ste
 | Leave the harness a note: a misfire, "keep doing this", or a missing skill | [`/see-me`](../see-me/SKILL.md) |
 | Work through the period's notes and sessions into harness PRs | [`/recitation`](../recitation/SKILL.md) |
 | Stop agents from repeating the same mistakes in this repo | [`/correct`](../correct/SKILL.md) |
-| Plan their day from chat and ticket asks, carrying unfinished rows forward | [`/majordomo`](../majordomo/SKILL.md) |
+| Keep their task board fed from chat and ticket asks, with bots for reviews and investigations | [`/majordomo`](../majordomo/SKILL.md) |
+| Record an investigation or experiment so it can be found, cited and rerun later | [`/lab-notebook`](../lab-notebook/SKILL.md) |
 | Remove AI-generated code slop and tidy code style before commit | [`/deslop`](../deslop/SKILL.md) |
 | Find a PR's failing checks and fix them | [`/fix-ci`](../fix-ci/SKILL.md) |
 | Resolve merge conflicts and re-run build and tests | [`/fix-merge-conflicts`](../fix-merge-conflicts/SKILL.md) |

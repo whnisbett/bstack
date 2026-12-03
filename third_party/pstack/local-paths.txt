@@ -2,6 +2,7 @@
 skills/revive/
 skills/design-shotgun/
 skills/majordomo/
+skills/lab-notebook/
 skills/recitation/
 skills/see-me/
 skills/tldr/
