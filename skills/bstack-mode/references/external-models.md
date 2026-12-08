@@ -1,6 +1,6 @@
 # External models
 
-A role can run on a model outside Claude when the user names it in the request ("thermos, use codex", "interrogate with codex and opus") or a line in the override sheet names it. A named model replaces the role's value for that run only. This file says how to run each one from a Claude Code session.
+A role runs on a model outside Claude when the user names it in the request ("thermos, use codex", "interrogate with codex and opus"). The named model replaces the role's value for that run only. The override sheet takes Claude models only. This file says how to run each one from a Claude Code session.
 
 ## Which roles
 
