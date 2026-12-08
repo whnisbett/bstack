@@ -21,21 +21,9 @@ The scope is what the user names. Otherwise it is the branch diff from its merge
 
 ## Fan out
 
-Run Phase A steps 3 and 4 and Phase B of the **arena** skill, with four changes. Read the `interrogate reviewers` line in place of `arena runners`, unless the user names adversaries in the request ("interrogate, use codex", "interrogate with codex and opus"). Those names replace the line for this run. Copy the scope's uncommitted changes into each worktree. Spawn each model adversary as `general-purpose`, and run `codex` per [Codex adversary](#codex-adversary). In place of the arena task and rationale, give each adversary the scope, the intent, and this brief:
+Run Phase A steps 3 and 4 and Phase B of the **arena** skill, with four changes. Read the `interrogate reviewers` line in place of `arena runners`. Copy the scope's uncommitted changes into each worktree. Spawn each adversary as `general-purpose`. In place of the arena task and rationale, give each adversary the scope, the intent, and this brief:
 
 > Break this change. Prove each finding with a run against the real code, such as a failing test, a repro script, or command output that shows the wrong behavior. For a design or plan, run a prototype or probe the current tree. Keep repros in your own worktree. Report each finding with a title, the exact command, the output it printed, and the output the intent requires. Leave out anything you did not run. That covers style, naming, structure, and risks that need a future change to matter. No findings is a valid result.
-
-## Codex adversary
-
-`codex` is an adversary only when the user names it. Run `codex login status` first. If Codex is missing or logged out, say so and run the other named adversaries, or the `interrogate reviewers` line when Codex was the only one.
-
-Give Codex its own worktree like the others. Clone in the ignored dependencies its tests need, such as `node_modules` or generated clients (`cp -cR` on APFS). Write the scope, the intent, and the brief to a file, then run in the background:
-
-```sh
-codex exec -s workspace-write -C <worktree> -o <report.md> - < <brief.md>
-```
-
-Add `-c sandbox_workspace_write.network_access=true` when the tests reach a local service, such as a database. Read only `<report.md>`. The run log is large. Codex's findings go through Verify like any adversary's.
 
 ## Verify
 
@@ -57,4 +45,4 @@ Role defaults, from `models.json` at the repo root (edit there; `script/check-sk
 
 ## Reasoning effort
 
-A role value in the override sheet may name a reasoning effort after its model, as in `opus @xhigh`. Levels on Claude Code: `low`, `medium`, `high`, `xhigh`, `max`. Which ones apply depends on the model. A value without `@` takes the sheet's `default effort` line, a level or `session`, and `session` when the sheet has no such line. On Claude Code, `session` sets no effort. On other runtimes, follow the platform mapping for `session`. Strip the suffix before reading the model: `inherit-parent` or `auto` still omits `model` at every level, and a model name is passed as `model`. Pass the level as the dispatch's effort field and keep the `subagent_type` you would otherwise use. That is `effort` on the Claude Code `Agent` call and `reasoning_effort` on Codex's `spawn_agent`. On Codex, pass `model` and `reasoning_effort` only as the platform mapping's schema check allows. On Muse it is `effort` on a Workflow child; a `subagent_spawn` dispatch keeps the session's effort.
+A model the user names in the request, as in "use codex" or "with codex and opus", replaces the role's value for that run. A value that names a model outside Claude, such as `codex`, runs per [external models](../bstack-mode/references/external-models.md). A role value in the override sheet may name a reasoning effort after its model, as in `opus @xhigh`. Levels on Claude Code: `low`, `medium`, `high`, `xhigh`, `max`. Which ones apply depends on the model. A value without `@` takes the sheet's `default effort` line, a level or `session`, and `session` when the sheet has no such line. On Claude Code, `session` sets no effort. On other runtimes, follow the platform mapping for `session`. Strip the suffix before reading the model: `inherit-parent` or `auto` still omits `model` at every level, and a model name is passed as `model`. Pass the level as the dispatch's effort field and keep the `subagent_type` you would otherwise use. That is `effort` on the Claude Code `Agent` call and `reasoning_effort` on Codex's `spawn_agent`. On Codex, pass `model` and `reasoning_effort` only as the platform mapping's schema check allows. On Muse it is `effort` on a Workflow child; a `subagent_spawn` dispatch keeps the session's effort.
